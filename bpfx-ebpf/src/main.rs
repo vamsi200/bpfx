@@ -5,9 +5,7 @@
 mod bindings;
 mod trace_bindings;
 
-use crate::bindings::{
-    dentry, file, fop_flags_t, in6_addr, inode, kernfs_open_file, mount, path, renamedata,
-};
+use crate::bindings::{dentry, file, in6_addr, inode, path, renamedata};
 use crate::bindings::{sock, socket, task_struct};
 use aya_ebpf::helpers::r#gen::{
     bpf_d_path, bpf_get_current_task_btf, bpf_ktime_get_ns, bpf_probe_read_kernel_str,
@@ -189,6 +187,7 @@ fn collect_process_ctx() -> (u64, u32, u32, u32, u32, u32, [u8; TASK_COMM_LEN]) 
 #[inline(always)]
 fn build_event_header(event_type: EventType) -> RawEventHeader {
     let (timestamp, pid, tid, ppid, uid, gid, comm) = collect_process_ctx();
+
     RawEventHeader {
         event_type,
         timestamp_ns: timestamp,
@@ -279,6 +278,7 @@ fn emit_v4(
 
     let mut dst_addr = [0u8; 16];
     dst_addr[..4].copy_from_slice(&sock_daddr(sock).to_ne_bytes());
+
     let mut src_addr = [0u8; 16];
     src_addr[..4].copy_from_slice(&sock_rcv_saddr(sock).to_ne_bytes());
 
@@ -326,6 +326,7 @@ fn emit_v6(
                 return Ok(0);
             }
         };
+
         let src_addr = match read_v6_addr(core::ptr::addr_of!((*sock).__sk_common.skc_v6_rcv_saddr))
         {
             Ok(a) => a,
@@ -346,13 +347,14 @@ fn emit_v6(
             dst_addr: daddr,
             retval,
         });
+
         events.submit(0);
     }
 
     Ok(0)
 }
 
-//ConnectEvent for TCP and UDP - v4
+// ConnectEvent for TCP and UDP - v4
 #[fexit]
 pub fn tcp_v4_connect(ctx: FExitContext) -> i32 {
     match { try_tcp_v4_connect(ctx) } {
@@ -367,12 +369,14 @@ fn try_tcp_v4_connect(ctx: FExitContext) -> Result<i32, i32> {
         if sock.is_null() {
             return Ok(0);
         }
+
         emit_v4(sock, Some(ctx.arg(3)), 1, EventType::Connect)?;
     }
+
     Ok(0)
 }
 
-// AcceptEvent for TCP(Only)
+// AcceptEvent for TCP (Only)
 #[kretprobe]
 pub fn inet_csk_accept(ctx: RetProbeContext) -> i32 {
     match { try_inet_csk_accept_impl(ctx) } {
@@ -411,6 +415,7 @@ fn try_inet_csk_accept_impl(ctx: RetProbeContext) -> Result<i32, i32> {
             }
         };
     }
+
     Ok(0)
 }
 
@@ -425,6 +430,7 @@ pub fn tcp_close(ctx: FExitContext) -> i32 {
 
 fn try_tcp_close(ctx: FExitContext) -> Result<i32, i32> {
     let sock: *const sock = unsafe { ctx.arg(0) };
+
     let family = match unsafe { bpf_probe_read_kernel::<u16>(&(*sock).__sk_common.skc_family) } {
         Ok(val) => val,
         Err(_) => {
@@ -454,6 +460,7 @@ fn try_udp_destroy_sock(ctx: FExitContext) -> Result<i32, i32> {
     if sock.is_null() {
         return Ok(0);
     }
+
     let family = match unsafe { bpf_probe_read_kernel::<u16>(&(*sock).__sk_common.skc_family) } {
         Ok(val) => val,
         Err(_) => {
@@ -466,10 +473,11 @@ fn try_udp_destroy_sock(ctx: FExitContext) -> Result<i32, i32> {
         AF_INET6 => emit_v6(sock, None, 2, EventType::Close)?,
         _ => return Ok(0),
     };
+
     Ok(0)
 }
 
-//ConnectEvent for TCP and UDP - v6
+// ConnectEvent for TCP and UDP - v6
 #[fexit]
 pub fn tcp_v6_connect(ctx: FExitContext) -> i32 {
     match { try_tcp_v6_connect(ctx) } {
@@ -484,6 +492,7 @@ fn try_tcp_v6_connect(ctx: FExitContext) -> Result<i32, i32> {
         if sock.is_null() {
             return Ok(0);
         }
+
         emit_v6(sock, Some(ctx.arg(3)), 1, EventType::Connect)
     }
 }
@@ -512,8 +521,10 @@ fn try_udp_connect(ctx: FExitContext) -> Result<i32, i32> {
         if sock.is_null() {
             return Ok(0);
         }
+
         emit_v4(sock, Some(ctx.arg(3)), 2, EventType::Connect)?;
     }
+
     Ok(0)
 }
 
@@ -531,6 +542,7 @@ fn try_udpv6_connect(ctx: FExitContext) -> Result<i32, i32> {
         if sock.is_null() {
             return Ok(0);
         }
+
         emit_v6(sock, Some(ctx.arg(3)), 2, EventType::Connect)
     }
 }
@@ -549,15 +561,19 @@ fn read_network_endpoints(sk: *const sock) -> Result<RawNetworkEndpoints, i32> {
             AF_INET => {
                 let mut src = [0; 16];
                 let mut dst = [0; 16];
+
                 src[..4].copy_from_slice(&sock_rcv_saddr(sk).to_ne_bytes());
                 dst[..4].copy_from_slice(&sock_daddr(sk).to_ne_bytes());
+
                 (IpVersion::V4, src, dst)
             }
             AF_INET6 => {
                 let src = read_v6_addr(core::ptr::addr_of!((*sk).__sk_common.skc_v6_rcv_saddr))
                     .map_err(|_| -14)?;
+
                 let dst = read_v6_addr(core::ptr::addr_of!((*sk).__sk_common.skc_v6_daddr))
                     .map_err(|_| -14)?;
+
                 (IpVersion::V6, src, dst)
             }
             _ => return Err(-97),
@@ -585,6 +601,20 @@ pub fn udp_sendmsg_exit(ctx: FExitContext) -> i32 {
 
 #[inline(always)]
 fn emit_send(ctx: &FExitContext, protocol: u8) -> i32 {
+    let key = bpf_get_current_pid_tgid();
+
+    let start = if protocol == 1 {
+        let start = unsafe { TCP_SENDMSG_START.get(&key).copied() };
+        let _ = TCP_SENDMSG_START.remove(&key);
+        start
+    } else {
+        let start = unsafe { UDP_SENDMSG_START.get(&key).copied() };
+        let _ = UDP_SENDMSG_START.remove(&key);
+        start
+    };
+
+    let duration_ns = start.map(|start| unsafe { bpf_ktime_get_ns() }.saturating_sub(start));
+
     let header = build_event_header(EventType::Send);
     if filter_events(FilterOwner::Network, &header, None, None) {
         return 0;
@@ -593,21 +623,25 @@ fn emit_send(ctx: &FExitContext, protocol: u8) -> i32 {
     let Ok(protocol) = RawProtocol::try_from(protocol) else {
         return 0;
     };
+
     let sk: *const sock = unsafe { ctx.arg(0) };
     let Ok(endpoints) = read_network_endpoints(sk) else {
         return 0;
     };
+
     let requested_len: usize = unsafe { ctx.arg(2) };
     let retval: i32 = unsafe { ctx.arg(3) };
 
     if let Some(mut entry) = EVENTS.reserve::<RawSendEvent>(0) {
         entry.write(RawSendEvent {
+            duration_ns,
             header,
             protocol,
             endpoints,
             requested_len: requested_len as u64,
             retval,
         });
+
         entry.submit(0);
     }
 
@@ -626,6 +660,20 @@ pub fn udp_recvmsg_exit(ctx: FExitContext) -> i32 {
 
 #[inline(always)]
 fn emit_receive(ctx: &FExitContext, protocol: u8, flags_arg: usize, retval_arg: usize) -> i32 {
+    let key = bpf_get_current_pid_tgid();
+
+    let start = if protocol == 1 {
+        let start = unsafe { TCP_RECVMSG_START.get(&key).copied() };
+        let _ = TCP_RECVMSG_START.remove(&key);
+        start
+    } else {
+        let start = unsafe { UDP_RECVMSG_START.get(&key).copied() };
+        let _ = UDP_RECVMSG_START.remove(&key);
+        start
+    };
+
+    let duration_ns = start.map(|start| unsafe { bpf_ktime_get_ns() }.saturating_sub(start));
+
     let header = build_event_header(EventType::Receive);
     if filter_events(FilterOwner::Network, &header, None, None) {
         return 0;
@@ -634,16 +682,19 @@ fn emit_receive(ctx: &FExitContext, protocol: u8, flags_arg: usize, retval_arg: 
     let Ok(protocol) = RawProtocol::try_from(protocol) else {
         return 0;
     };
+
     let sk: *const sock = unsafe { ctx.arg(0) };
     let Ok(endpoints) = read_network_endpoints(sk) else {
         return 0;
     };
+
     let requested_len: usize = unsafe { ctx.arg(2) };
     let flags: i32 = unsafe { ctx.arg(flags_arg) };
     let retval: i32 = unsafe { ctx.arg(retval_arg) };
 
     if let Some(mut entry) = EVENTS.reserve::<RawReceiveEvent>(0) {
         entry.write(RawReceiveEvent {
+            duration_ns,
             header,
             protocol,
             endpoints,
@@ -651,6 +702,7 @@ fn emit_receive(ctx: &FExitContext, protocol: u8, flags_arg: usize, retval_arg: 
             flags,
             retval,
         });
+
         entry.submit(0);
     }
 
@@ -669,14 +721,18 @@ macro_rules! trace_field {
 macro_rules! trace_endpoints {
     ($data:expr) => {{
         let family: u16 = trace_field!($data, family);
+
         let (ip_version, src_addr, dst_addr) = match family {
             AF_INET => {
                 let src: [u8; 4] = trace_field!($data, saddr);
                 let dst: [u8; 4] = trace_field!($data, daddr);
+
                 let mut src_addr = [0; 16];
                 let mut dst_addr = [0; 16];
+
                 src_addr[..4].copy_from_slice(&src);
                 dst_addr[..4].copy_from_slice(&dst);
+
                 (IpVersion::V4, src_addr, dst_addr)
             }
             AF_INET6 => (
@@ -686,6 +742,7 @@ macro_rules! trace_endpoints {
             ),
             _ => return Err(-97),
         };
+
         let dst_port: u16 = trace_field!($data, dport);
 
         RawNetworkEndpoints {
@@ -713,6 +770,7 @@ fn try_tcp_retransmit_skb(ctx: &TracePointContext) -> Result<(), i32> {
 
     let record = unsafe {
         let data = ctx.as_ptr().cast::<RetransmitTrace>();
+
         RawTcpRetransmitEvent {
             header,
             endpoints: trace_endpoints!(data),
@@ -724,6 +782,7 @@ fn try_tcp_retransmit_skb(ctx: &TracePointContext) -> Result<(), i32> {
         entry.write(record);
         entry.submit(0);
     }
+
     Ok(())
 }
 
@@ -738,6 +797,7 @@ fn try_inet_sock_set_state(ctx: &TracePointContext) -> Result<(), i32> {
     let record = unsafe {
         let data = ctx.as_ptr().cast::<StateChangeTrace>();
         let protocol = trace_field!(data, protocol) as u16;
+
         if protocol != 6 {
             return Ok(());
         }
@@ -759,6 +819,7 @@ fn try_inet_sock_set_state(ctx: &TracePointContext) -> Result<(), i32> {
         entry.write(record);
         entry.submit(0);
     }
+
     Ok(())
 }
 
@@ -832,24 +893,14 @@ fn try_do_group_exit(ctx: FEntryContext) -> Result<i32, i32> {
         }
 
         let exit_code: i32 = ctx.arg(0);
+
         events.write(RawProcessExitEvent { header, exit_code });
 
         events.submit(0);
     }
+
     Ok(0)
 }
-
-// #[tracepoint]
-// fn sys_connect_exit(ctx: TracePointContext) -> i32 {
-//     match unsafe { try_sys_connect_exit(ctx) } {
-//         Ok(v) => v,
-//         Err(_) => -1,
-//     }
-// }
-//
-// fn try_sys_connect_exit(ctx: TracePointContext) -> Result<i32, i32> {
-//     unsafe { Ok(ctx.read_at(16).unwrap_or(-1)) }
-// }
 
 #[lsm]
 fn file_open(ctx: LsmContext) -> i32 {
@@ -875,6 +926,7 @@ fn try_file_open(ctx: LsmContext) -> Result<i32, i32> {
             core::ptr::addr_of!((*file).__bindgen_anon_1.f_path) as *mut aya_ebpf::bindings::path;
 
         path_buf.fill(0);
+
         let ret = bpf_d_path(path, path_buf.as_mut_ptr() as *mut _, path_buf.len() as u32);
 
         if ret < 0 {
@@ -977,6 +1029,7 @@ fn resolve_path(
             Some(p) => &mut *p,
             None => return Err(-12),
         };
+
         let ptr = path_temp.as_mut_ptr();
 
         // Constant-size zeroing: everything past the path stays 0.
@@ -984,10 +1037,12 @@ fn resolve_path(
 
         let name = bpf_probe_read_kernel(core::ptr::addr_of!((*target).__bindgen_anon_1.d_name))
             .map_err(|_| -14)?;
+
         let nlen_raw = name.__bindgen_anon_1.__bindgen_anon_1.len;
         if nlen_raw == 0 || nlen_raw > 253 {
             return Err(-36);
         }
+
         let nlen = (nlen_raw & 0xff) as u32;
 
         // Parent path, right-aligned in path_temp[256-n .. 256), NUL at path_temp[255].
@@ -995,6 +1050,7 @@ fn resolve_path(
         if n < 2 || n > 256 {
             return Err(-36);
         }
+
         let n = (n as u32) & 0x1ff;
         let start = 256 - n; // 0..=254
 
@@ -1003,11 +1059,14 @@ fn resolve_path(
             // Parent is "/" - reuse the NUL slot.
             let dst = core::slice::from_raw_parts_mut(ptr.add(255), nlen as usize);
             bpf_probe_read_kernel_buf(name.name, dst).map_err(|_| -14)?;
+
             len = 1 + nlen;
         } else {
             *ptr.add(255) = b'/';
+
             let dst = core::slice::from_raw_parts_mut(ptr.add(256), nlen as usize);
             bpf_probe_read_kernel_buf(name.name, dst).map_err(|_| -14)?;
+
             len = n + nlen;
         }
 
@@ -1016,7 +1075,7 @@ fn resolve_path(
             return Err(-36);
         }
 
-        // Constant 256-byte copy: source extent is start (<= 254) + 256 = 510 < 512,
+        // Constant 256-byte copy: source extent is start (<= 254) + 256 = 510 < 512.
         bpf_probe_read_kernel_buf(ptr.add((start & 0xff) as usize).cast_const(), buf)
             .map_err(|_| -14)?;
 
@@ -1222,25 +1281,6 @@ fn try_vfs_rmdir(ctx: FExitContext) -> Result<i32, i32> {
 }
 
 #[fexit]
-fn do_truncate(ctx: FExitContext) -> i32 {
-    match { try_do_truncate(ctx) } {
-        Ok(v) => v,
-        Err(_) => 0,
-    }
-}
-
-fn try_do_truncate(ctx: FExitContext) -> Result<i32, i32> {
-    unsafe {
-        let mut events = match EVENTS.reserve::<RawFileTruncateEvent>(0) {
-            Some(e) => e,
-            None => return Ok(0),
-        };
-    }
-
-    Ok(0)
-}
-
-#[fexit]
 fn security_path_rmdir_exit(ctx: FExitContext) -> i32 {
     unsafe {
         let retval: i32 = ctx.arg(2);
@@ -1278,12 +1318,14 @@ fn try_vfs_fsync_range_exit(ctx: &FExitContext) -> Result<(), i32> {
 
         let inode_ptr =
             bpf_probe_read_kernel(core::ptr::addr_of!((*filp).f_inode)).map_err(|_| -14)?;
+
         if inode_ptr.is_null() {
             return Ok(());
         }
 
         let inode =
             bpf_probe_read_kernel(core::ptr::addr_of!((*inode_ptr).i_ino)).map_err(|_| -14)? as u64;
+
         let mode: u16 =
             bpf_probe_read_kernel(core::ptr::addr_of!((*inode_ptr).i_mode)).map_err(|_| -14)?;
 
@@ -1291,6 +1333,7 @@ fn try_vfs_fsync_range_exit(ctx: &FExitContext) -> Result<(), i32> {
         let end: i64 = ctx.arg(2);
         let datasync: i32 = ctx.arg(3);
         let retval: i32 = ctx.arg(4);
+
         let header = build_event_header(EventType::FileSync);
 
         if filter_events(FilterOwner::File, &header, None, None) {
@@ -1311,6 +1354,7 @@ fn try_vfs_fsync_range_exit(ctx: &FExitContext) -> Result<(), i32> {
             retval,
             mode,
         });
+
         entry.submit(0);
     }
 
@@ -1363,6 +1407,7 @@ fn try_vfs_open(ctx: FExitContext) -> Result<i32, i32> {
             retval: ctx.arg(2),
             flags,
         });
+
         events.submit(0);
     }
 
@@ -1426,6 +1471,7 @@ fn try_flip_close(ctx: FExitContext) -> Result<i32, i32> {
         }
 
         let key = file as u64;
+
         let file_path = if let Some(val) = FILE_PATH_MAP.get(&key) {
             val.filepath
         } else {
@@ -1494,6 +1540,7 @@ fn try_sched_process_fork(ctx: TracePointContext) -> Result<i32, i32> {
         let ptr = (ctx.as_ptr() as *const u8).add(offset);
 
         let mut child_comm = [0u8; TASK_COMM_LEN];
+
         bpf_probe_read_kernel_str(
             child_comm.as_mut_ptr() as *mut _,
             child_comm.len() as u32,
@@ -1531,6 +1578,7 @@ fn try_vfs_truncate_enter(ctx: &FEntryContext) -> Result<(), i32> {
 
         let target_dentry =
             bpf_probe_read_kernel(core::ptr::addr_of!((*target).dentry)).map_err(|_| -14)?;
+
         if target_dentry.is_null() {
             return Ok(());
         }
@@ -1586,8 +1634,10 @@ fn try_do_truncate_exit(ctx: &FExitContext) -> Result<(), i32> {
         }
 
         let filp: *const file = ctx.arg(4);
+
         let file_path = if filp.is_null() {
             let key = bpf_get_current_pid_tgid();
+
             let Some(pending) = TRUNCATE_PENDING.get(&key) else {
                 return Ok(());
             };
@@ -1605,16 +1655,20 @@ fn try_do_truncate_exit(ctx: &FExitContext) -> Result<(), i32> {
 
         let inode_ptr =
             bpf_probe_read_kernel(core::ptr::addr_of!((*target).d_inode)).map_err(|_| -14)?;
+
         if inode_ptr.is_null() {
             return Ok(());
         }
 
         let inode =
             bpf_probe_read_kernel(core::ptr::addr_of!((*inode_ptr).i_ino)).map_err(|_| -14)? as u64;
+
         let mode: u16 =
             bpf_probe_read_kernel(core::ptr::addr_of!((*inode_ptr).i_mode)).map_err(|_| -14)?;
+
         let requested_size: i64 = ctx.arg(2);
         let retval: i32 = ctx.arg(5);
+
         let header = build_event_header(EventType::Truncate);
 
         let filter_path = if filp.is_null() {
@@ -1639,6 +1693,7 @@ fn try_do_truncate_exit(ctx: &FExitContext) -> Result<(), i32> {
             requested_size,
             retval,
         });
+
         entry.submit(0);
 
         Ok(())
@@ -1658,11 +1713,9 @@ fn do_ftruncate_cleanup(ctx: FExitContext) -> i32 {
         let key = bpf_get_current_pid_tgid();
         let filp: *const file = ctx.arg(0);
 
-        unsafe {
-            if let Some(pending) = TRUNCATE_PENDING.get(&key) {
-                if pending.file == filp as u64 {
-                    let _ = TRUNCATE_PENDING.remove(&key);
-                }
+        if let Some(pending) = TRUNCATE_PENDING.get(&key) {
+            if pending.file == filp as u64 {
+                let _ = TRUNCATE_PENDING.remove(&key);
             }
         }
 
@@ -1740,6 +1793,7 @@ fn try_chown_common_exit(ctx: &FExitContext) -> Result<(), i32> {
                 file_path = pending.file_path;
                 has_path = true;
             }
+
             let _ = CHOWN_PENDING.remove(&key);
         }
 
@@ -1749,12 +1803,14 @@ fn try_chown_common_exit(ctx: &FExitContext) -> Result<(), i32> {
 
         let dentry_ptr =
             bpf_probe_read_kernel(core::ptr::addr_of!((*target).dentry)).map_err(|_| -14)?;
+
         if dentry_ptr.is_null() {
             return Ok(());
         }
 
         let inode_ptr =
             bpf_probe_read_kernel(core::ptr::addr_of!((*dentry_ptr).d_inode)).map_err(|_| -14)?;
+
         if inode_ptr.is_null() {
             return Ok(());
         }
@@ -1765,6 +1821,7 @@ fn try_chown_common_exit(ctx: &FExitContext) -> Result<(), i32> {
         let requested_uid: u32 = ctx.arg(1);
         let requested_gid: u32 = ctx.arg(2);
         let retval: i32 = ctx.arg(3);
+
         let header = build_event_header(EventType::FileChown);
         let filter_path = if has_path { Some(&file_path) } else { None };
 
@@ -1784,6 +1841,7 @@ fn try_chown_common_exit(ctx: &FExitContext) -> Result<(), i32> {
             requested_gid,
             retval,
         });
+
         entry.submit(0);
     }
 
@@ -1797,6 +1855,7 @@ pub fn path_chmod(ctx: LsmContext) -> i32 {
         let key = bpf_get_current_pid_tgid();
 
         let _ = CHMOD_PENDING.remove(&key);
+
         if previous_ret == 0 {
             let _ = try_capture_path_chmod(&ctx, key);
         }
@@ -1858,6 +1917,7 @@ fn try_chmod_common_exit(ctx: &FExitContext) -> Result<(), i32> {
                 file_path = pending.file_path;
                 has_path = true;
             }
+
             let _ = CHMOD_PENDING.remove(&key);
         }
 
@@ -1867,24 +1927,28 @@ fn try_chmod_common_exit(ctx: &FExitContext) -> Result<(), i32> {
 
         let dentry_ptr =
             bpf_probe_read_kernel(core::ptr::addr_of!((*target).dentry)).map_err(|_| -14)?;
+
         if dentry_ptr.is_null() {
             return Ok(());
         }
 
         let inode_ptr =
             bpf_probe_read_kernel(core::ptr::addr_of!((*dentry_ptr).d_inode)).map_err(|_| -14)?;
+
         if inode_ptr.is_null() {
             return Ok(());
         }
 
         let inode =
             bpf_probe_read_kernel(core::ptr::addr_of!((*inode_ptr).i_ino)).map_err(|_| -14)? as u64;
+
         let inode_mode: u16 =
             bpf_probe_read_kernel(core::ptr::addr_of!((*inode_ptr).i_mode)).map_err(|_| -14)?;
 
         let mode: u16 = ctx.arg(1);
         let requested_mode = mode & 0o7777;
         let retval: i32 = ctx.arg(2);
+
         let header = build_event_header(EventType::FileChmod);
         let filter_path = if has_path { Some(&file_path) } else { None };
 
@@ -1904,6 +1968,7 @@ fn try_chmod_common_exit(ctx: &FExitContext) -> Result<(), i32> {
             inode_mode,
             retval,
         });
+
         entry.submit(0);
 
         Ok(())
@@ -1934,6 +1999,7 @@ fn capture_link_path(parent: *const path, child: *const dentry, operation: u64, 
 
     unsafe {
         let path_buf = &mut *path_ptr;
+
         if resolve_path(parent, child, path_buf).is_ok() {
             let _ = LINK_PATHS.insert(&key, path_buf, 0);
         }
@@ -1944,7 +2010,9 @@ fn capture_link_path(parent: *const path, child: *const dentry, operation: u64, 
 pub fn path_link(ctx: LsmContext) -> i32 {
     unsafe {
         let previous_ret: i32 = ctx.arg(3);
+
         capture_link_path(ctx.arg(1), ctx.arg(2), HARD_LINK, previous_ret);
+
         previous_ret
     }
 }
@@ -1953,7 +2021,9 @@ pub fn path_link(ctx: LsmContext) -> i32 {
 pub fn path_symlink(ctx: LsmContext) -> i32 {
     unsafe {
         let previous_ret: i32 = ctx.arg(3);
+
         capture_link_path(ctx.arg(0), ctx.arg(1), SYMBOLIC_LINK, previous_ret);
+
         previous_ret
     }
 }
@@ -1984,6 +2054,7 @@ fn link_inode_number(entry: *const dentry) -> u64 {
         let Ok(inode) = bpf_probe_read_kernel(core::ptr::addr_of!((*entry).d_inode)) else {
             return 0;
         };
+
         if inode.is_null() {
             return 0;
         }
@@ -2001,6 +2072,7 @@ fn vfs_link_exit(ctx: FExitContext) -> i32 {
 
         let mut file_path = [0; 256];
         let has_path = take_link_path(destination, HARD_LINK, &mut file_path);
+
         let header = build_event_header(EventType::FileLink);
         let filter_path = if has_path { Some(&file_path) } else { None };
 
@@ -2009,6 +2081,7 @@ fn vfs_link_exit(ctx: FExitContext) -> i32 {
         }
 
         let source_inode = link_inode_number(source);
+
         let Some(mut entry) = EVENTS.reserve::<RawFileLinkEvent>(0) else {
             return 0;
         };
@@ -2019,6 +2092,7 @@ fn vfs_link_exit(ctx: FExitContext) -> i32 {
             source_inode,
             retval,
         });
+
         entry.submit(0);
         0
     }
@@ -2035,42 +2109,41 @@ fn vfs_symlink_exit(ctx: FExitContext) -> i32 {
             return 0;
         };
 
-        unsafe {
-            let record = &mut *record_ptr;
-            let has_path = take_link_path(destination, SYMBOLIC_LINK, &mut record.file_path);
-            let header = build_event_header(EventType::FileSymLink);
-            let filter_path = if has_path {
-                Some(&record.file_path)
-            } else {
-                None
-            };
+        let record = &mut *record_ptr;
 
-            if filter_events(FilterOwner::File, &header, filter_path, None) {
-                return 0;
-            }
+        let has_path = take_link_path(destination, SYMBOLIC_LINK, &mut record.file_path);
 
-            record.header = header;
-            record.inode = if retval == 0 {
-                link_inode_number(destination)
-            } else {
-                0
-            };
-            record.retval = retval;
-            record.target = [0; 256];
+        let header = build_event_header(EventType::FileSymLink);
+        let filter_path = if has_path {
+            Some(&record.file_path)
+        } else {
+            None
+        };
 
-            if !target.is_null()
-                && bpf_probe_read_kernel_str_bytes(target, &mut record.target).is_err()
-            {
-                record.target = [0; 256];
-            }
-
-            let Some(mut entry) = EVENTS.reserve::<RawFileSymlinkEvent>(0) else {
-                return 0;
-            };
-
-            entry.write(*record);
-            entry.submit(0);
+        if filter_events(FilterOwner::File, &header, filter_path, None) {
+            return 0;
         }
+
+        record.header = header;
+        record.inode = if retval == 0 {
+            link_inode_number(destination)
+        } else {
+            0
+        };
+        record.retval = retval;
+        record.target = [0; 256];
+
+        if !target.is_null() && bpf_probe_read_kernel_str_bytes(target, &mut record.target).is_err()
+        {
+            record.target = [0; 256];
+        }
+
+        let Some(mut entry) = EVENTS.reserve::<RawFileSymlinkEvent>(0) else {
+            return 0;
+        };
+
+        entry.write(*record);
+        entry.submit(0);
 
         0
     }
@@ -2119,6 +2192,12 @@ fn capture_file(file: *const file) -> (bool, FileModeFilter) {
 }
 
 fn try_vfs_read(ctx: FExitContext) -> Result<i32, i32> {
+    let key = bpf_get_current_pid_tgid();
+    let start = unsafe { READ_START.get(&key).copied() };
+    let _ = READ_START.remove(&key);
+
+    let duration_ns = start.map(|start| unsafe { bpf_ktime_get_ns() }.saturating_sub(start));
+
     unsafe {
         let mut events = match EVENTS.reserve::<RawFileReadEvent>(0) {
             Some(s) => s,
@@ -2140,6 +2219,7 @@ fn try_vfs_read(ctx: FExitContext) -> Result<i32, i32> {
         }
 
         let key = file as u64;
+
         let file_path = if let Some(val) = FILE_PATH_MAP.get(&key) {
             val.filepath
         } else {
@@ -2153,7 +2233,10 @@ fn try_vfs_read(ctx: FExitContext) -> Result<i32, i32> {
         }
 
         let flags = (*file).f_flags;
+
         events.write(RawFileReadEvent {
+            requested_bytes: ctx.arg::<usize>(2) as u64,
+            duration_ns,
             header,
             file_path,
             file_mode: output.1,
@@ -2177,6 +2260,12 @@ pub fn vfs_write(ctx: FExitContext) -> i32 {
 }
 
 fn try_vfs_write(ctx: FExitContext) -> Result<i32, i32> {
+    let key = bpf_get_current_pid_tgid();
+    let start = unsafe { WRITE_START.get(&key).copied() };
+    let _ = WRITE_START.remove(&key);
+
+    let duration_ns = start.map(|start| unsafe { bpf_ktime_get_ns() }.saturating_sub(start));
+
     unsafe {
         let mut events = match EVENTS.reserve::<RawFileWriteEvent>(0) {
             Some(s) => s,
@@ -2199,6 +2288,7 @@ fn try_vfs_write(ctx: FExitContext) -> Result<i32, i32> {
         }
 
         let key = file as u64;
+
         let file_path = if let Some(val) = FILE_PATH_MAP.get(&key) {
             val.filepath
         } else {
@@ -2214,6 +2304,8 @@ fn try_vfs_write(ctx: FExitContext) -> Result<i32, i32> {
         let flags = (*file).f_flags;
 
         events.write(RawFileWriteEvent {
+            requested_bytes: ctx.arg::<usize>(2) as u64,
+            duration_ns,
             header,
             file_path,
             file_mode: output.1,
@@ -2224,6 +2316,7 @@ fn try_vfs_write(ctx: FExitContext) -> Result<i32, i32> {
 
         events.submit(0);
     }
+
     Ok(0)
 }
 
@@ -2231,12 +2324,22 @@ fn try_vfs_write(ctx: FExitContext) -> Result<i32, i32> {
 fn capture_inode(inode: *const inode) -> (bool, FileModeFilter) {
     unsafe {
         let file_mode = FileModeFilter { mode: 0 };
+
+        if inode.is_null() {
+            return (false, file_mode);
+        }
+
         let config = match CONFIG.get(&0) {
             Some(v) => v,
             None => return (false, file_mode),
         };
 
-        let ty = match (*inode).i_mode & S_IFMT {
+        let mode = match bpf_probe_read_kernel(core::ptr::addr_of!((*inode).i_mode)) {
+            Ok(v) => v,
+            Err(_) => return (false, file_mode),
+        };
+
+        let ty = match mode & S_IFMT {
             S_IFREG => FILE_REG,
             S_IFDIR => FILE_DIR,
             S_IFCHR => FILE_CHR,
@@ -2329,9 +2432,9 @@ pub fn path_unlink(ctx: LsmContext) -> i32 {
             return ret;
         }
 
-        //  Reject truncation before formatting.
-        //  parent_n and name_n both include their
-        //  terminating NUL bytes.
+        // Reject truncation before formatting.
+        // parent_n and name_n both include their
+        // terminating NUL bytes.
         let parent_len = parent_n as usize - 1;
         let name_len = name_n as usize - 1;
 
@@ -2475,6 +2578,7 @@ fn try_vfs_rename_retval(ctx: FExitContext) -> Result<i32, i32> {
 
         events.submit(0);
     }
+
     Ok(0)
 }
 
@@ -2543,6 +2647,7 @@ fn try_vfs_rename(ctx: FEntryContext) -> Result<i32, i32> {
 
         events.submit(0);
     }
+
     Ok(0)
 }
 
@@ -2578,6 +2683,7 @@ fn try_inet_bind(ctx: FExitContext) -> Result<i32, i32> {
             }
         };
     }
+
     Ok(0)
 }
 
@@ -2613,6 +2719,7 @@ fn try_inet_listen(ctx: FExitContext) -> Result<i32, i32> {
             }
         };
     }
+
     Ok(0)
 }
 
@@ -2628,6 +2735,7 @@ fn filter_events(
 ) -> bool {
     unsafe {
         let filter_owner = filter_owner as u32;
+
         let key = match FILTER.get(&filter_owner) {
             Some(key) => key,
             None => return false,
@@ -2644,10 +2752,12 @@ fn filter_events(
                     Some(actual) => path_matches(expected, actual),
                     None => false,
                 };
+
                 let second_matches = match secondary_path {
                     Some(actual) => path_matches(expected, actual),
                     None => false,
                 };
+
                 !(first_matches || second_matches)
             }
             FilterKey::Pid(pid) => header.pid != *pid,
@@ -2668,10 +2778,12 @@ fn path_matches(expected: &[u8; 256], actual: &[u8; 256]) -> bool {
         if expected[i] != actual[i] {
             return false;
         }
+
         if expected[i] == 0 {
             return true;
         }
     }
+
     true
 }
 
@@ -2738,6 +2850,842 @@ fn try_vm_munmap(ctx: FExitContext) -> Result<i32, i32> {
     }
 
     Ok(0)
+}
+
+#[map]
+static PENDING_PROTECT: LruHashMap<u64, [u64; 3]> = LruHashMap::with_max_entries(4096, 0);
+
+#[tracepoint]
+fn enter_mprotect(ctx: TracePointContext) -> u32 {
+    let args = unsafe { ctx.read_at::<[u64; 3]>(16) };
+
+    if let Ok(args) = args {
+        let _ = PENDING_PROTECT.insert(&bpf_get_current_pid_tgid(), &args, 0);
+    }
+
+    0
+}
+
+#[tracepoint]
+fn exit_mprotect(ctx: TracePointContext) -> u32 {
+    let key = bpf_get_current_pid_tgid();
+    let args = unsafe { PENDING_PROTECT.get(&key).copied() };
+    let _ = PENDING_PROTECT.remove(&key);
+
+    let Some(args) = args else {
+        return 0;
+    };
+
+    let Ok(retval) = (unsafe { ctx.read_at::<i64>(16) }) else {
+        return 0;
+    };
+
+    let header = build_event_header(EventType::MemoryProtect);
+    if filter_events(FilterOwner::Memory, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawMemoryProtectEvent>(0) {
+        entry.write(RawMemoryProtectEvent {
+            header,
+            address: args[0],
+            length: args[1],
+            protection: args[2],
+            retval,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[map]
+static PENDING_REMAP: LruHashMap<u64, [u64; 5]> = LruHashMap::with_max_entries(4096, 0);
+
+#[tracepoint]
+fn enter_mremap(ctx: TracePointContext) -> u32 {
+    let args = unsafe { ctx.read_at::<[u64; 5]>(16) };
+
+    if let Ok(args) = args {
+        let _ = PENDING_REMAP.insert(&bpf_get_current_pid_tgid(), &args, 0);
+    }
+
+    0
+}
+
+#[tracepoint]
+fn exit_mremap(ctx: TracePointContext) -> u32 {
+    let key = bpf_get_current_pid_tgid();
+    let args = unsafe { PENDING_REMAP.get(&key).copied() };
+    let _ = PENDING_REMAP.remove(&key);
+
+    let Some(args) = args else {
+        return 0;
+    };
+
+    let Ok(retval) = (unsafe { ctx.read_at::<i64>(16) }) else {
+        return 0;
+    };
+
+    let header = build_event_header(EventType::MemoryRemap);
+    if filter_events(FilterOwner::Memory, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawMemoryRemapEvent>(0) {
+        entry.write(RawMemoryRemapEvent {
+            header,
+            old_address: args[0],
+            old_length: args[1],
+            new_length: args[2],
+            flags: args[3],
+            new_address: args[4],
+            retval,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[map]
+static PENDING_BRK: LruHashMap<u64, [u64; 1]> = LruHashMap::with_max_entries(4096, 0);
+
+#[tracepoint]
+fn enter_brk(ctx: TracePointContext) -> u32 {
+    let args = unsafe { ctx.read_at::<[u64; 1]>(16) };
+
+    if let Ok(args) = args {
+        let _ = PENDING_BRK.insert(&bpf_get_current_pid_tgid(), &args, 0);
+    }
+
+    0
+}
+
+#[tracepoint]
+fn exit_brk(ctx: TracePointContext) -> u32 {
+    let key = bpf_get_current_pid_tgid();
+    let args = unsafe { PENDING_BRK.get(&key).copied() };
+    let _ = PENDING_BRK.remove(&key);
+
+    let Some(args) = args else {
+        return 0;
+    };
+
+    let Ok(retval) = (unsafe { ctx.read_at::<i64>(16) }) else {
+        return 0;
+    };
+
+    let header = build_event_header(EventType::MemoryBrk);
+    if filter_events(FilterOwner::Memory, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawMemoryBrkEvent>(0) {
+        entry.write(RawMemoryBrkEvent {
+            header,
+            address: args[0],
+            retval,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[tracepoint]
+fn exit_execve(ctx: TracePointContext) -> u32 {
+    let Ok(retval) = (unsafe { ctx.read_at::<i64>(16) }) else {
+        return 0;
+    };
+
+    if retval >= 0 {
+        return 0;
+    }
+
+    let header = build_event_header(EventType::ProcessExecFailure);
+    if filter_events(FilterOwner::Process, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawProcessExecFailureEvent>(0) {
+        entry.write(RawProcessExecFailureEvent { header, retval });
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[tracepoint]
+fn exit_execveat(ctx: TracePointContext) -> u32 {
+    let Ok(retval) = (unsafe { ctx.read_at::<i64>(16) }) else {
+        return 0;
+    };
+
+    if retval >= 0 {
+        return 0;
+    }
+
+    let header = build_event_header(EventType::ProcessExecFailure);
+    if filter_events(FilterOwner::Process, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawProcessExecFailureEvent>(0) {
+        entry.write(RawProcessExecFailureEvent { header, retval });
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[map]
+static PENDING_NAMESPACE: LruHashMap<u64, [u64; 1]> = LruHashMap::with_max_entries(4096, 0);
+
+#[tracepoint]
+fn enter_unshare(ctx: TracePointContext) -> u32 {
+    let args = unsafe { ctx.read_at::<[u64; 1]>(16) };
+
+    if let Ok(args) = args {
+        let _ = PENDING_NAMESPACE.insert(&bpf_get_current_pid_tgid(), &args, 0);
+    }
+
+    0
+}
+
+#[tracepoint]
+fn exit_unshare(ctx: TracePointContext) -> u32 {
+    let key = bpf_get_current_pid_tgid();
+    let args = unsafe { PENDING_NAMESPACE.get(&key).copied() };
+    let _ = PENDING_NAMESPACE.remove(&key);
+
+    let Some(args) = args else {
+        return 0;
+    };
+
+    let Ok(retval) = (unsafe { ctx.read_at::<i64>(16) }) else {
+        return 0;
+    };
+
+    let header = build_event_header(EventType::ProcessNamespace);
+    if filter_events(FilterOwner::Process, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawProcessNamespaceEvent>(0) {
+        entry.write(RawProcessNamespaceEvent {
+            header,
+            flags: args[0],
+            retval,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[fentry]
+fn oom_victim(ctx: FEntryContext) -> i32 {
+    let task: *const task_struct = unsafe { ctx.arg(0) };
+
+    if task.is_null() {
+        return 0;
+    }
+
+    let Ok(victim_pid) = (unsafe { bpf_probe_read_kernel(core::ptr::addr_of!((*task).tgid)) })
+    else {
+        return 0;
+    };
+
+    let Ok(comm) = (unsafe { bpf_probe_read_kernel(core::ptr::addr_of!((*task).comm)) }) else {
+        return 0;
+    };
+
+    let victim_comm = comm.map(|byte| byte as u8);
+
+    let header = build_event_header(EventType::OomKill);
+    if filter_events(FilterOwner::Memory, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawOomKillEvent>(0) {
+        entry.write(RawOomKillEvent {
+            header,
+            victim_pid: victim_pid as u32,
+            victim_comm,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[tracepoint]
+fn page_fault(ctx: TracePointContext) -> u32 {
+    let Ok(address) = (unsafe { ctx.read_at::<u64>(8) }) else {
+        return 0;
+    };
+
+    let Ok(instruction_pointer) = (unsafe { ctx.read_at::<u64>(16) }) else {
+        return 0;
+    };
+
+    let Ok(error_code) = (unsafe { ctx.read_at::<u64>(24) }) else {
+        return 0;
+    };
+
+    let header = build_event_header(EventType::PageFault);
+    if filter_events(FilterOwner::Memory, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawPageFaultEvent>(0) {
+        entry.write(RawPageFaultEvent {
+            header,
+            address,
+            instruction_pointer,
+            error_code,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[map]
+static RECLAIM_START: LruHashMap<u64, u64> = LruHashMap::with_max_entries(4096, 0);
+
+#[tracepoint]
+fn reclaim_begin(_ctx: TracePointContext) -> u32 {
+    let _ = RECLAIM_START.insert(
+        &bpf_get_current_pid_tgid(),
+        &unsafe { bpf_ktime_get_ns() },
+        0,
+    );
+
+    0
+}
+
+#[tracepoint]
+fn reclaim_end(ctx: TracePointContext) -> u32 {
+    let key = bpf_get_current_pid_tgid();
+    let start = unsafe { RECLAIM_START.get(&key).copied() };
+    let _ = RECLAIM_START.remove(&key);
+
+    let Some(start) = start else {
+        return 0;
+    };
+
+    let duration_ns = unsafe { bpf_ktime_get_ns() }.saturating_sub(start);
+
+    let Ok(reclaimed_pages) = (unsafe { ctx.read_at::<u64>(8) }) else {
+        return 0;
+    };
+
+    let header = build_event_header(EventType::MemoryReclaim);
+    if filter_events(FilterOwner::Memory, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawMemoryReclaimEvent>(0) {
+        entry.write(RawMemoryReclaimEvent {
+            header,
+            duration_ns,
+            reclaimed_pages,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[inline(always)]
+fn capture_swap(write: bool) -> i32 {
+    let header = build_event_header(EventType::MemorySwap);
+
+    if filter_events(FilterOwner::Memory, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawMemorySwapEvent>(0) {
+        entry.write(RawMemorySwapEvent { header, write });
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[fentry]
+fn swap_write(_ctx: FEntryContext) -> i32 {
+    capture_swap(true)
+}
+
+#[fentry]
+fn swap_read(_ctx: FEntryContext) -> i32 {
+    capture_swap(false)
+}
+
+#[tracepoint]
+fn signal_generate(ctx: TracePointContext) -> u32 {
+    let Ok(signal) = (unsafe { ctx.read_at::<i32>(8) }) else {
+        return 0;
+    };
+
+    let Ok(target_pid) = (unsafe { ctx.read_at::<i32>(36) }) else {
+        return 0;
+    };
+
+    let Ok(result) = (unsafe { ctx.read_at::<i32>(44) }) else {
+        return 0;
+    };
+
+    let header = build_event_header(EventType::ProcessSignal);
+    if filter_events(FilterOwner::Process, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawProcessSignalEvent>(0) {
+        entry.write(RawProcessSignalEvent {
+            header,
+            target_pid,
+            signal,
+            result,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[fentry]
+fn commit_creds(ctx: FEntryContext) -> i32 {
+    let cred: *const bindings::cred = unsafe { ctx.arg(0) };
+
+    if cred.is_null() {
+        return 0;
+    }
+
+    let Ok(uid) = (unsafe { bpf_probe_read_kernel(core::ptr::addr_of!((*cred).uid.val)) }) else {
+        return 0;
+    };
+
+    let Ok(gid) = (unsafe { bpf_probe_read_kernel(core::ptr::addr_of!((*cred).gid.val)) }) else {
+        return 0;
+    };
+
+    let Ok(euid) = (unsafe { bpf_probe_read_kernel(core::ptr::addr_of!((*cred).euid.val)) }) else {
+        return 0;
+    };
+
+    let Ok(egid) = (unsafe { bpf_probe_read_kernel(core::ptr::addr_of!((*cred).egid.val)) }) else {
+        return 0;
+    };
+
+    let header = build_event_header(EventType::ProcessCredential);
+    if filter_events(FilterOwner::Process, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawProcessCredentialEvent>(0) {
+        entry.write(RawProcessCredentialEvent {
+            header,
+            uid,
+            gid,
+            euid,
+            egid,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[tracepoint]
+fn task_rename(ctx: TracePointContext) -> u32 {
+    let Ok(target_pid) = (unsafe { ctx.read_at::<u32>(8) }) else {
+        return 0;
+    };
+
+    let Ok(comm) = (unsafe { ctx.read_at::<[u8; 16]>(28) }) else {
+        return 0;
+    };
+
+    let header = build_event_header(EventType::ProcessCommChange);
+    if filter_events(FilterOwner::Process, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawProcessCommChangeEvent>(0) {
+        entry.write(RawProcessCommChangeEvent {
+            header,
+            target_pid,
+            comm,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[tracepoint]
+fn cgroup_attach(ctx: TracePointContext) -> u32 {
+    let Ok(destination_id) = (unsafe { ctx.read_at::<u64>(16) }) else {
+        return 0;
+    };
+
+    let Ok(target_pid) = (unsafe { ctx.read_at::<i32>(28) }) else {
+        return 0;
+    };
+
+    let header = build_event_header(EventType::ProcessCgroup);
+    if filter_events(FilterOwner::Process, &header, None, None) {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawProcessCgroupEvent>(0) {
+        entry.write(RawProcessCgroupEvent {
+            header,
+            target_pid,
+            destination_id,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[map]
+static READ_START: LruHashMap<u64, u64> = LruHashMap::with_max_entries(4096, 0);
+
+#[fentry]
+fn vfs_read_enter(_ctx: FEntryContext) -> i32 {
+    let _ = READ_START.insert(
+        &bpf_get_current_pid_tgid(),
+        &unsafe { bpf_ktime_get_ns() },
+        0,
+    );
+
+    0
+}
+
+#[map]
+static WRITE_START: LruHashMap<u64, u64> = LruHashMap::with_max_entries(4096, 0);
+
+#[fentry]
+fn vfs_write_enter(_ctx: FEntryContext) -> i32 {
+    let _ = WRITE_START.insert(
+        &bpf_get_current_pid_tgid(),
+        &unsafe { bpf_ktime_get_ns() },
+        0,
+    );
+
+    0
+}
+
+#[tracepoint]
+fn tcp_send_reset(ctx: TracePointContext) -> u32 {
+    // tcp_send_reset contains skbaddr before skaddr.
+    let Ok(sk) = (unsafe { ctx.read_at::<*const sock>(16) }) else {
+        return 0;
+    };
+
+    emit_tcp_reset(sk, true);
+    0
+}
+
+#[tracepoint]
+fn tcp_receive_reset(ctx: TracePointContext) -> u32 {
+    let Ok(sk) = (unsafe { ctx.read_at::<*const sock>(8) }) else {
+        return 0;
+    };
+
+    emit_tcp_reset(sk, false);
+    0
+}
+
+#[inline(always)]
+fn emit_tcp_reset(sk: *const sock, sent: bool) {
+    let Ok(endpoints) = read_network_endpoints(sk) else {
+        return;
+    };
+
+    let header = build_event_header(EventType::TcpReset);
+    if filter_events(FilterOwner::Network, &header, None, None) {
+        return;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawTcpResetEvent>(0) {
+        entry.write(RawTcpResetEvent {
+            header,
+            protocol: RawProtocol::Tcp,
+            endpoints,
+            sent,
+        });
+
+        entry.submit(0);
+    }
+}
+
+#[tracepoint]
+fn tcp_error(ctx: TracePointContext) -> u32 {
+    let _ = try_socket_error(&ctx);
+    0
+}
+
+#[repr(C)]
+struct SocketErrorTrace {
+    common: [u8; 8],
+    error: i32,
+    sport: u16,
+    dport: u16,
+    family: u16,
+    protocol: u16,
+    saddr: [u8; 4],
+    daddr: [u8; 4],
+    saddr_v6: [u8; 16],
+    daddr_v6: [u8; 16],
+}
+
+#[inline(always)]
+fn try_socket_error(ctx: &TracePointContext) -> Result<(), i32> {
+    let data = ctx.as_ptr().cast::<SocketErrorTrace>();
+
+    let header = build_event_header(EventType::SocketError);
+    if filter_events(FilterOwner::Network, &header, None, None) {
+        return Ok(());
+    }
+
+    unsafe {
+        if trace_field!(data, protocol) != 6 {
+            return Ok(());
+        }
+
+        let endpoints = trace_endpoints!(data);
+        let error = trace_field!(data, error);
+
+        if let Some(mut entry) = EVENTS.reserve::<RawSocketErrorEvent>(0) {
+            entry.write(RawSocketErrorEvent {
+                header,
+                protocol: RawProtocol::Tcp,
+                endpoints,
+                error,
+            });
+
+            entry.submit(0);
+        }
+    }
+
+    Ok(())
+}
+
+#[fexit]
+fn inet_shutdown(ctx: FExitContext) -> i32 {
+    let socket: *const socket = unsafe { ctx.arg(0) };
+
+    if socket.is_null() {
+        return 0;
+    }
+
+    let Ok(socket_type) = (unsafe { bpf_probe_read_kernel(core::ptr::addr_of!((*socket).type_)) })
+    else {
+        return 0;
+    };
+
+    if socket_type != 1 {
+        return 0;
+    }
+
+    let Ok(sk) = (unsafe { bpf_probe_read_kernel(core::ptr::addr_of!((*socket).sk)) }) else {
+        return 0;
+    };
+
+    if sk.is_null() {
+        return 0;
+    }
+
+    let Ok(protocol) = (unsafe { bpf_probe_read_kernel(core::ptr::addr_of!((*sk).sk_protocol)) })
+    else {
+        return 0;
+    };
+
+    if protocol != 6 {
+        return 0;
+    }
+
+    let Ok(endpoints) = read_network_endpoints(sk) else {
+        return 0;
+    };
+
+    let header = build_event_header(EventType::SocketShutdown);
+    if filter_events(FilterOwner::Network, &header, None, None) {
+        return 0;
+    }
+
+    let how: i32 = unsafe { ctx.arg(1) };
+    let retval: i32 = unsafe { ctx.arg(2) };
+
+    if let Some(mut entry) = EVENTS.reserve::<RawSocketShutdownEvent>(0) {
+        entry.write(RawSocketShutdownEvent {
+            header,
+            protocol: RawProtocol::Tcp,
+            endpoints,
+            how,
+            retval,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[fexit]
+fn vfs_setxattr(ctx: FExitContext) -> i32 {
+    let dentry: *const dentry = unsafe { ctx.arg(1) };
+    let name: *const u8 = unsafe { ctx.arg(2) };
+    let retval: i32 = unsafe { ctx.arg(6) };
+
+    if dentry.is_null() || name.is_null() {
+        return 0;
+    }
+
+    let header = build_event_header(EventType::FileSetxattr);
+    if filter_events(FilterOwner::File, &header, None, None) {
+        return 0;
+    }
+
+    let Ok(inode) = (unsafe { bpf_probe_read_kernel(core::ptr::addr_of!((*dentry).d_inode)) })
+    else {
+        return 0;
+    };
+
+    if inode.is_null() || !capture_inode(inode).0 {
+        return 0;
+    }
+
+    let Some(buffer) = PATH_BUF.get_ptr_mut(0) else {
+        return 0;
+    };
+
+    let buffer = unsafe { &mut *buffer };
+    *buffer = [0; 256];
+
+    if unsafe { bpf_probe_read_kernel_str_bytes(name, buffer) }.is_err() {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawFileSetxattrEvent>(0) {
+        entry.write(RawFileSetxattrEvent {
+            header,
+            inode: link_inode_number(dentry),
+            name: *buffer,
+            retval,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[fexit]
+fn vfs_removexattr(ctx: FExitContext) -> i32 {
+    let dentry: *const dentry = unsafe { ctx.arg(1) };
+    let name: *const u8 = unsafe { ctx.arg(2) };
+    let retval: i32 = unsafe { ctx.arg(3) };
+
+    if dentry.is_null() || name.is_null() {
+        return 0;
+    }
+
+    let header = build_event_header(EventType::FileRemovexattr);
+    if filter_events(FilterOwner::File, &header, None, None) {
+        return 0;
+    }
+
+    let Ok(inode) = (unsafe { bpf_probe_read_kernel(core::ptr::addr_of!((*dentry).d_inode)) })
+    else {
+        return 0;
+    };
+
+    if inode.is_null() || !capture_inode(inode).0 {
+        return 0;
+    }
+
+    let Some(buffer) = PATH_BUF.get_ptr_mut(0) else {
+        return 0;
+    };
+
+    let buffer = unsafe { &mut *buffer };
+    *buffer = [0; 256];
+
+    if unsafe { bpf_probe_read_kernel_str_bytes(name, buffer) }.is_err() {
+        return 0;
+    }
+
+    if let Some(mut entry) = EVENTS.reserve::<RawFileRemovexattrEvent>(0) {
+        entry.write(RawFileRemovexattrEvent {
+            header,
+            inode: link_inode_number(dentry),
+            name: *buffer,
+            retval,
+        });
+
+        entry.submit(0);
+    }
+
+    0
+}
+
+#[map]
+static TCP_SENDMSG_START: LruHashMap<u64, u64> = LruHashMap::with_max_entries(4096, 0);
+
+#[fentry]
+fn tcp_sendmsg_enter(_ctx: FEntryContext) -> i32 {
+    let start = unsafe { bpf_ktime_get_ns() };
+    let _ = TCP_SENDMSG_START.insert(&bpf_get_current_pid_tgid(), &start, 0);
+    0
+}
+
+#[map]
+static UDP_SENDMSG_START: LruHashMap<u64, u64> = LruHashMap::with_max_entries(4096, 0);
+
+#[fentry]
+fn udp_sendmsg_enter(_ctx: FEntryContext) -> i32 {
+    let start = unsafe { bpf_ktime_get_ns() };
+    let _ = UDP_SENDMSG_START.insert(&bpf_get_current_pid_tgid(), &start, 0);
+    0
+}
+
+#[map]
+static TCP_RECVMSG_START: LruHashMap<u64, u64> = LruHashMap::with_max_entries(4096, 0);
+
+#[fentry]
+fn tcp_recvmsg_enter(_ctx: FEntryContext) -> i32 {
+    let start = unsafe { bpf_ktime_get_ns() };
+    let _ = TCP_RECVMSG_START.insert(&bpf_get_current_pid_tgid(), &start, 0);
+    0
+}
+
+#[map]
+static UDP_RECVMSG_START: LruHashMap<u64, u64> = LruHashMap::with_max_entries(4096, 0);
+
+#[fentry]
+fn udp_recvmsg_enter(_ctx: FEntryContext) -> i32 {
+    let start = unsafe { bpf_ktime_get_ns() };
+    let _ = UDP_RECVMSG_START.insert(&bpf_get_current_pid_tgid(), &start, 0);
+    0
 }
 
 use core::panic::PanicInfo;

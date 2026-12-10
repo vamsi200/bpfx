@@ -1,27 +1,34 @@
-use bpfx::{Bpfx, FileEvent, file::FileFilter};
+use bpfx::{Bpfx, FileEvent, FileMask, file::FileFilter};
 use futures::StreamExt;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    env_logger::init();
     let mut bpfx = Bpfx::new()?;
 
-    // Watch successful opens and renames of regular files.
-    let mut events = bpfx.subscribe(FileFilter::ALL)?;
+    let filter = FileFilter {
+        event_type: FileMask::ALL,
+        ..Default::default()
+    };
 
-    bpfx.run();
+    let mut events = bpfx.subscribe(filter)?;
+
+    let _ = bpfx.run();
 
     println!("Watching file events (Ctrl+C to exit)...");
 
     while let Some(event) = events.next().await {
         if event.failed() {
+            println!("failed..");
             continue;
         }
 
         match event {
+            FileEvent::Create(e) => {
+                println!("{e}");
+            }
             FileEvent::Open(e) => {
-                if e.file_name().contains("passwd") || e.file_path.contains("passwd") {
-                    println!("{e}");
-                }
+                println!("{e}");
             }
 
             FileEvent::Rename(e) => {
@@ -37,6 +44,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{e}")
             }
 
+            FileEvent::Mkdir(e) => {
+                println!("{e}");
+            }
+
+            FileEvent::FileLink(e) => {
+                println!("{e}");
+            }
+
+            FileEvent::FileSymLink(e) => {
+                println!("{e}");
+            }
             _ => {}
         }
     }

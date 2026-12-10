@@ -326,27 +326,28 @@ pub mod bpf_arg_type {
     pub const ARG_CONST_SIZE_OR_ZERO: Type = 7;
     pub const ARG_PTR_TO_CTX: Type = 8;
     pub const ARG_ANYTHING: Type = 9;
-    pub const ARG_PTR_TO_SPIN_LOCK: Type = 10;
-    pub const ARG_PTR_TO_SOCK_COMMON: Type = 11;
-    pub const ARG_PTR_TO_SOCKET: Type = 12;
-    pub const ARG_PTR_TO_BTF_ID: Type = 13;
-    pub const ARG_PTR_TO_RINGBUF_MEM: Type = 14;
-    pub const ARG_CONST_ALLOC_SIZE_OR_ZERO: Type = 15;
-    pub const ARG_PTR_TO_BTF_ID_SOCK_COMMON: Type = 16;
-    pub const ARG_PTR_TO_PERCPU_BTF_ID: Type = 17;
-    pub const ARG_PTR_TO_FUNC: Type = 18;
-    pub const ARG_PTR_TO_STACK: Type = 19;
-    pub const ARG_PTR_TO_CONST_STR: Type = 20;
-    pub const ARG_PTR_TO_TIMER: Type = 21;
-    pub const ARG_KPTR_XCHG_DEST: Type = 22;
-    pub const ARG_PTR_TO_DYNPTR: Type = 23;
-    pub const __BPF_ARG_TYPE_MAX: Type = 24;
+    pub const ARG_SCALAR: Type = 10;
+    pub const ARG_PTR_TO_SPIN_LOCK: Type = 11;
+    pub const ARG_PTR_TO_SOCK_COMMON: Type = 12;
+    pub const ARG_PTR_TO_SOCKET: Type = 13;
+    pub const ARG_PTR_TO_BTF_ID: Type = 14;
+    pub const ARG_PTR_TO_RINGBUF_MEM: Type = 15;
+    pub const ARG_CONST_ALLOC_SIZE_OR_ZERO: Type = 16;
+    pub const ARG_PTR_TO_BTF_ID_SOCK_COMMON: Type = 17;
+    pub const ARG_PTR_TO_PERCPU_BTF_ID: Type = 18;
+    pub const ARG_PTR_TO_FUNC: Type = 19;
+    pub const ARG_PTR_TO_STACK: Type = 20;
+    pub const ARG_PTR_TO_CONST_STR: Type = 21;
+    pub const ARG_PTR_TO_TIMER: Type = 22;
+    pub const ARG_KPTR_XCHG_DEST: Type = 23;
+    pub const ARG_PTR_TO_DYNPTR: Type = 24;
+    pub const __BPF_ARG_TYPE_MAX: Type = 25;
     pub const ARG_PTR_TO_MAP_VALUE_OR_NULL: Type = 259;
     pub const ARG_PTR_TO_MEM_OR_NULL: Type = 260;
     pub const ARG_PTR_TO_CTX_OR_NULL: Type = 264;
-    pub const ARG_PTR_TO_SOCKET_OR_NULL: Type = 268;
-    pub const ARG_PTR_TO_STACK_OR_NULL: Type = 275;
-    pub const ARG_PTR_TO_BTF_ID_OR_NULL: Type = 269;
+    pub const ARG_PTR_TO_SOCKET_OR_NULL: Type = 269;
+    pub const ARG_PTR_TO_STACK_OR_NULL: Type = 276;
+    pub const ARG_PTR_TO_BTF_ID_OR_NULL: Type = 270;
     pub const ARG_PTR_TO_UNINIT_MEM: Type = 67141636;
     pub const ARG_PTR_TO_FIXED_SIZE_MEM: Type = 262148;
     pub const __BPF_ARG_TYPE_LIMIT: Type = 268435455;
@@ -853,11 +854,6 @@ pub mod d_real_type {
     pub type Type = ::aya_ebpf::cty::c_uint;
     pub const D_REAL_DATA: Type = 0;
     pub const D_REAL_METADATA: Type = 1;
-}
-pub mod dax_access_mode {
-    pub type Type = ::aya_ebpf::cty::c_uint;
-    pub const DAX_ACCESS: Type = 0;
-    pub const DAX_RECOVERY_WRITE: Type = 1;
 }
 pub mod dev_dma_attr {
     pub type Type = ::aya_ebpf::cty::c_uint;
@@ -1775,7 +1771,7 @@ pub mod ieee802154_filtering_level {
     pub const IEEE802154_FILTERING_3_SCAN: Type = 3;
     pub const IEEE802154_FILTERING_4_FRAME_FIELDS: Type = 4;
 }
-pub mod inode_state_flags_t {
+pub mod inode_state_flags_enum {
     pub type Type = ::aya_ebpf::cty::c_uint;
     pub const I_NEW: Type = 1;
     pub const I_SYNC: Type = 2;
@@ -3218,6 +3214,18 @@ pub struct uuid_t {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+pub struct swait_queue_head {
+    pub lock: raw_spinlock_t,
+    pub task_list: list_head,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub struct completion {
+    pub done: ::aya_ebpf::cty::c_uint,
+    pub wait: swait_queue_head,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
 pub struct spinlock {
     pub __bindgen_anon_1: spinlock__bindgen_ty_1,
 }
@@ -3231,9 +3239,9 @@ pub union spinlock__bindgen_ty_1 {
 pub struct nfs_uuid_t {
     pub uuid: uuid_t,
     pub nfs3_localio_probe_count: ::aya_ebpf::cty::c_uint,
-    pub _bitfield_align_1: [u8; 0],
-    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 40usize]>,
-    pub __bindgen_padding_0: u32,
+    pub refs: refcount_t,
+    pub released: completion,
+    pub seq: u64_,
     pub lock: spinlock_t,
     pub list: list_head,
     pub list_lock: *mut spinlock_t,
@@ -3480,6 +3488,7 @@ pub struct Qdisc {
     pub hash: hlist_node,
     pub handle: u32_,
     pub parent: u32_,
+    pub depth: ::aya_ebpf::cty::c_int,
     pub dev_queue: *mut netdev_queue,
     pub rate_est: *mut net_rate_estimator,
     pub cpu_bstats: *mut gnet_stats_basic_sync,
@@ -3487,7 +3496,7 @@ pub struct Qdisc {
     pub pad: ::aya_ebpf::cty::c_int,
     pub refcnt: refcount_t,
     pub _bitfield_align_1: [u8; 0],
-    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 24usize]>,
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 16usize]>,
     pub gso_skb: sk_buff_head,
     pub q: qdisc_skb_head,
     pub bstats: gnet_stats_basic_sync,
@@ -3510,8 +3519,8 @@ pub struct Qdisc {
 }
 impl Qdisc {
     #[inline]
-    pub fn new_bitfield_1() -> __BindgenBitfieldUnit<[u8; 24usize]> {
-        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 24usize]> = Default::default();
+    pub fn new_bitfield_1() -> __BindgenBitfieldUnit<[u8; 16usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 16usize]> = Default::default();
         __bindgen_bitfield_unit
     }
 }
@@ -3655,34 +3664,11 @@ pub struct kref {
     pub refcount: refcount_t,
 }
 #[repr(C)]
-#[derive(Copy, Clone)]
-pub struct swait_queue_head {
-    pub lock: raw_spinlock_t,
-    pub task_list: list_head,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct completion {
-    pub done: ::aya_ebpf::cty::c_uint,
-    pub wait: swait_queue_head,
-}
-#[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct blk_mq_queue_map {
     pub mq_map: *mut ::aya_ebpf::cty::c_uint,
     pub nr_queues: ::aya_ebpf::cty::c_uint,
     pub queue_offset: ::aya_ebpf::cty::c_uint,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct lockdep_map {}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct srcu_struct {
-    pub srcu_ctrp: *mut srcu_ctr,
-    pub sda: *mut srcu_data,
-    pub dep_map: lockdep_map,
-    pub srcu_sup: *mut srcu_usage,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -3702,8 +3688,9 @@ pub struct blk_mq_tag_set {
     pub shared_tags: *mut blk_mq_tags,
     pub tag_list_lock: mutex,
     pub tag_list: list_head,
+    pub quiesce_lock: spinlock_t,
+    pub quiesce_depth: ::aya_ebpf::cty::c_uint,
     pub srcu: *mut srcu_struct,
-    pub tags_srcu: srcu_struct,
     pub update_nr_hwq_lock: rw_semaphore,
 }
 #[repr(C)]
@@ -5370,47 +5357,14 @@ impl device {
         }
     }
     #[inline]
-    pub fn can_match(&self) -> bool_ {
-        unsafe { ::core::mem::transmute(self._bitfield_1.get(4usize, 1u8) as u8) }
-    }
-    #[inline]
-    pub fn set_can_match(&mut self, val: bool_) {
-        unsafe {
-            let val: u8 = ::core::mem::transmute(val);
-            self._bitfield_1.set(4usize, 1u8, val as u64)
-        }
-    }
-    #[inline]
-    pub unsafe fn can_match_raw(this: *const Self) -> bool_ {
-        unsafe {
-            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get(
-                ::core::ptr::addr_of!((*this)._bitfield_1),
-                4usize,
-                1u8,
-            ) as u8)
-        }
-    }
-    #[inline]
-    pub unsafe fn set_can_match_raw(this: *mut Self, val: bool_) {
-        unsafe {
-            let val: u8 = ::core::mem::transmute(val);
-            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set(
-                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
-                4usize,
-                1u8,
-                val as u64,
-            )
-        }
-    }
-    #[inline]
     pub fn dma_skip_sync(&self) -> bool_ {
-        unsafe { ::core::mem::transmute(self._bitfield_1.get(5usize, 1u8) as u8) }
+        unsafe { ::core::mem::transmute(self._bitfield_1.get(4usize, 1u8) as u8) }
     }
     #[inline]
     pub fn set_dma_skip_sync(&mut self, val: bool_) {
         unsafe {
             let val: u8 = ::core::mem::transmute(val);
-            self._bitfield_1.set(5usize, 1u8, val as u64)
+            self._bitfield_1.set(4usize, 1u8, val as u64)
         }
     }
     #[inline]
@@ -5418,7 +5372,7 @@ impl device {
         unsafe {
             ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get(
                 ::core::ptr::addr_of!((*this)._bitfield_1),
-                5usize,
+                4usize,
                 1u8,
             ) as u8)
         }
@@ -5429,7 +5383,7 @@ impl device {
             let val: u8 = ::core::mem::transmute(val);
             <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set(
                 ::core::ptr::addr_of_mut!((*this)._bitfield_1),
-                5usize,
+                4usize,
                 1u8,
                 val as u64,
             )
@@ -5437,13 +5391,13 @@ impl device {
     }
     #[inline]
     pub fn dma_iommu(&self) -> bool_ {
-        unsafe { ::core::mem::transmute(self._bitfield_1.get(6usize, 1u8) as u8) }
+        unsafe { ::core::mem::transmute(self._bitfield_1.get(5usize, 1u8) as u8) }
     }
     #[inline]
     pub fn set_dma_iommu(&mut self, val: bool_) {
         unsafe {
             let val: u8 = ::core::mem::transmute(val);
-            self._bitfield_1.set(6usize, 1u8, val as u64)
+            self._bitfield_1.set(5usize, 1u8, val as u64)
         }
     }
     #[inline]
@@ -5451,7 +5405,7 @@ impl device {
         unsafe {
             ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get(
                 ::core::ptr::addr_of!((*this)._bitfield_1),
-                6usize,
+                5usize,
                 1u8,
             ) as u8)
         }
@@ -5462,7 +5416,7 @@ impl device {
             let val: u8 = ::core::mem::transmute(val);
             <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set(
                 ::core::ptr::addr_of_mut!((*this)._bitfield_1),
-                6usize,
+                5usize,
                 1u8,
                 val as u64,
             )
@@ -5474,7 +5428,6 @@ impl device {
         offline: bool_,
         of_node_reused: bool_,
         state_synced: bool_,
-        can_match: bool_,
         dma_skip_sync: bool_,
         dma_iommu: bool_,
     ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
@@ -5496,14 +5449,10 @@ impl device {
             state_synced as u64
         });
         __bindgen_bitfield_unit.set(4usize, 1u8, {
-            let can_match: u8 = unsafe { ::core::mem::transmute(can_match) };
-            can_match as u64
-        });
-        __bindgen_bitfield_unit.set(5usize, 1u8, {
             let dma_skip_sync: u8 = unsafe { ::core::mem::transmute(dma_skip_sync) };
             dma_skip_sync as u64
         });
-        __bindgen_bitfield_unit.set(6usize, 1u8, {
+        __bindgen_bitfield_unit.set(5usize, 1u8, {
             let dma_iommu: u8 = unsafe { ::core::mem::transmute(dma_iommu) };
             dma_iommu as u64
         });
@@ -8300,9 +8249,8 @@ pub struct class {
     pub shutdown_pre:
         ::core::option::Option<unsafe extern "C" fn(arg1: *mut device) -> ::aya_ebpf::cty::c_int>,
     pub ns_type: *const kobj_ns_type_operations,
-    pub namespace: ::core::option::Option<
-        unsafe extern "C" fn(arg1: *const device) -> *const ::aya_ebpf::cty::c_void,
-    >,
+    pub namespace:
+        ::core::option::Option<unsafe extern "C" fn(arg1: *const device) -> *const ns_common>,
     pub get_ownership: ::core::option::Option<
         unsafe extern "C" fn(arg1: *const device, arg2: *mut kuid_t, arg3: *mut kgid_t),
     >,
@@ -8569,7 +8517,7 @@ pub struct audit_names {
     pub name: *mut filename,
     pub name_len: ::aya_ebpf::cty::c_int,
     pub hidden: bool_,
-    pub ino: ::aya_ebpf::cty::c_ulong,
+    pub ino: u64_,
     pub dev: dev_t,
     pub mode: umode_t,
     pub uid: kuid_t,
@@ -9094,7 +9042,7 @@ pub struct inode {
     pub i_blkbits: u8_,
     pub i_write_hint: rw_hint::Type,
     pub i_blocks: blkcnt_t,
-    pub i_state: inode_state_flags_t::Type,
+    pub i_state: inode_state_flags_enum::Type,
     pub i_rwsem: rw_semaphore,
     pub dirtied_when: ::aya_ebpf::cty::c_ulong,
     pub dirtied_time_when: ::aya_ebpf::cty::c_ulong,
@@ -9168,6 +9116,7 @@ pub struct blkg_policy_data {
     pub blkg: *mut blkcg_gq,
     pub plid: ::aya_ebpf::cty::c_int,
     pub online: bool_,
+    pub callback_head: callback_head,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -9223,6 +9172,7 @@ pub struct bio {
     pub bi_write_hint: rw_hint::Type,
     pub bi_write_stream: u8_,
     pub bi_status: blk_status_t,
+    pub bi_bvec_gap_bit: u8_,
     pub __bi_remaining: atomic_t,
     pub bi_iter: bvec_iter,
     pub __bindgen_anon_1: bio__bindgen_ty_1,
@@ -9858,6 +9808,19 @@ pub struct blk_queue_stats {
     pub lock: spinlock_t,
     pub accounting: ::aya_ebpf::cty::c_int,
 }
+pub type report_zones_cb = ::core::option::Option<
+    unsafe extern "C" fn(
+        arg1: *mut blk_zone,
+        arg2: ::aya_ebpf::cty::c_uint,
+        arg3: *mut ::aya_ebpf::cty::c_void,
+    ) -> ::aya_ebpf::cty::c_int,
+>;
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct blk_report_zones_args {
+    pub cb: report_zones_cb,
+    pub data: *mut ::aya_ebpf::cty::c_void,
+}
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct blk_trace {
@@ -9954,7 +9917,8 @@ pub struct blkcg_gq {
     pub pd: [*mut blkg_policy_data; 6usize],
     pub async_bio_lock: spinlock_t,
     pub async_bios: bio_list,
-    pub __bindgen_anon_1: blkcg_gq__bindgen_ty_1,
+    pub async_bio_work: work_struct,
+    pub free_work: work_struct,
     pub use_delay: atomic_t,
     pub delay_nsec: atomic64_t,
     pub delay_start: atomic64_t,
@@ -9962,19 +9926,6 @@ pub struct blkcg_gq {
     pub last_use: ::aya_ebpf::cty::c_int,
     pub callback_head: callback_head,
 }
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union blkcg_gq__bindgen_ty_1 {
-    pub async_bio_work: work_struct,
-    pub free_work: work_struct,
-}
-pub type report_zones_cb = ::core::option::Option<
-    unsafe extern "C" fn(
-        arg1: *mut blk_zone,
-        arg2: ::aya_ebpf::cty::c_uint,
-        arg3: *mut ::aya_ebpf::cty::c_void,
-    ) -> ::aya_ebpf::cty::c_int,
->;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct block_device_operations {
@@ -10028,8 +9979,7 @@ pub struct block_device_operations {
             arg1: *mut gendisk,
             arg2: sector_t,
             arg3: ::aya_ebpf::cty::c_uint,
-            arg4: report_zones_cb,
-            arg5: *mut ::aya_ebpf::cty::c_void,
+            arg4: *mut blk_report_zones_args,
         ) -> ::aya_ebpf::cty::c_int,
     >,
     pub devnode: ::core::option::Option<
@@ -10055,6 +10005,7 @@ pub struct block_device_operations {
 #[derive(Copy, Clone)]
 pub struct bpf_map {
     pub sha: [u8_; 32usize],
+    pub excl: u32_,
     pub ops: *const bpf_map_ops,
     pub inner_map_meta: *mut bpf_map,
     pub security: *mut ::aya_ebpf::cty::c_void,
@@ -10637,6 +10588,7 @@ pub struct sk_buff {
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
     pub active_extensions: __u8,
     pub __bindgen_anon_4: sk_buff__bindgen_ty_4,
+    pub alloc_cpu: u16_,
     pub tail: sk_buff_data_t,
     pub end: sk_buff_data_t,
     pub head: *mut ::aya_ebpf::cty::c_uchar,
@@ -10689,7 +10641,7 @@ pub struct sk_buff__bindgen_ty_3__bindgen_ty_1 {
 pub struct sk_buff__bindgen_ty_4 {
     pub __bindgen_anon_1: __BindgenUnionField<sk_buff__bindgen_ty_4__bindgen_ty_1>,
     pub headers: __BindgenUnionField<sk_buff__bindgen_ty_4__bindgen_ty_2>,
-    pub bindgen_union_field: [u32; 15usize],
+    pub bindgen_union_field: [u32; 14usize],
 }
 #[repr(C)]
 pub struct sk_buff__bindgen_ty_4__bindgen_ty_1 {
@@ -10700,7 +10652,6 @@ pub struct sk_buff__bindgen_ty_4__bindgen_ty_1 {
     pub _bitfield_align_2: [u8; 0],
     pub _bitfield_2: __BindgenBitfieldUnit<[u8; 4usize]>,
     pub tc_index: __u16,
-    pub alloc_cpu: u16_,
     pub __bindgen_anon_1: sk_buff__bindgen_ty_4__bindgen_ty_1__bindgen_ty_1,
     pub priority: __u32,
     pub skb_iif: ::aya_ebpf::cty::c_int,
@@ -11849,6 +11800,39 @@ impl sk_buff__bindgen_ty_4__bindgen_ty_1 {
         }
     }
     #[inline]
+    pub fn tc_depth(&self) -> __u8 {
+        unsafe { ::core::mem::transmute(self._bitfield_2.get(30usize, 2u8) as u8) }
+    }
+    #[inline]
+    pub fn set_tc_depth(&mut self, val: __u8) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_2.set(30usize, 2u8, val as u64)
+        }
+    }
+    #[inline]
+    pub unsafe fn tc_depth_raw(this: *const Self) -> __u8 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get(
+                ::core::ptr::addr_of!((*this)._bitfield_2),
+                30usize,
+                2u8,
+            ) as u8)
+        }
+    }
+    #[inline]
+    pub unsafe fn set_tc_depth_raw(this: *mut Self, val: __u8) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_2),
+                30usize,
+                2u8,
+                val as u64,
+            )
+        }
+    }
+    #[inline]
     pub fn new_bitfield_2(
         tstamp_type: __u8,
         tc_at_ingress: __u8,
@@ -11877,6 +11861,7 @@ impl sk_buff__bindgen_ty_4__bindgen_ty_1 {
         slow_gro: __u8,
         csum_not_inet: __u8,
         unreadable: __u8,
+        tc_depth: __u8,
     ) -> __BindgenBitfieldUnit<[u8; 4usize]> {
         let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 4usize]> = Default::default();
         __bindgen_bitfield_unit.set(0usize, 2u8, {
@@ -11987,6 +11972,10 @@ impl sk_buff__bindgen_ty_4__bindgen_ty_1 {
             let unreadable: u8 = unsafe { ::core::mem::transmute(unreadable) };
             unreadable as u64
         });
+        __bindgen_bitfield_unit.set(30usize, 2u8, {
+            let tc_depth: u8 = unsafe { ::core::mem::transmute(tc_depth) };
+            tc_depth as u64
+        });
         __bindgen_bitfield_unit
     }
 }
@@ -11999,7 +11988,6 @@ pub struct sk_buff__bindgen_ty_4__bindgen_ty_2 {
     pub _bitfield_align_2: [u8; 0],
     pub _bitfield_2: __BindgenBitfieldUnit<[u8; 4usize]>,
     pub tc_index: __u16,
-    pub alloc_cpu: u16_,
     pub __bindgen_anon_1: sk_buff__bindgen_ty_4__bindgen_ty_2__bindgen_ty_1,
     pub priority: __u32,
     pub skb_iif: ::aya_ebpf::cty::c_int,
@@ -13148,6 +13136,39 @@ impl sk_buff__bindgen_ty_4__bindgen_ty_2 {
         }
     }
     #[inline]
+    pub fn tc_depth(&self) -> __u8 {
+        unsafe { ::core::mem::transmute(self._bitfield_2.get(30usize, 2u8) as u8) }
+    }
+    #[inline]
+    pub fn set_tc_depth(&mut self, val: __u8) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            self._bitfield_2.set(30usize, 2u8, val as u64)
+        }
+    }
+    #[inline]
+    pub unsafe fn tc_depth_raw(this: *const Self) -> __u8 {
+        unsafe {
+            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 4usize]>>::raw_get(
+                ::core::ptr::addr_of!((*this)._bitfield_2),
+                30usize,
+                2u8,
+            ) as u8)
+        }
+    }
+    #[inline]
+    pub unsafe fn set_tc_depth_raw(this: *mut Self, val: __u8) {
+        unsafe {
+            let val: u8 = ::core::mem::transmute(val);
+            <__BindgenBitfieldUnit<[u8; 4usize]>>::raw_set(
+                ::core::ptr::addr_of_mut!((*this)._bitfield_2),
+                30usize,
+                2u8,
+                val as u64,
+            )
+        }
+    }
+    #[inline]
     pub fn new_bitfield_2(
         tstamp_type: __u8,
         tc_at_ingress: __u8,
@@ -13176,6 +13197,7 @@ impl sk_buff__bindgen_ty_4__bindgen_ty_2 {
         slow_gro: __u8,
         csum_not_inet: __u8,
         unreadable: __u8,
+        tc_depth: __u8,
     ) -> __BindgenBitfieldUnit<[u8; 4usize]> {
         let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 4usize]> = Default::default();
         __bindgen_bitfield_unit.set(0usize, 2u8, {
@@ -13285,6 +13307,10 @@ impl sk_buff__bindgen_ty_4__bindgen_ty_2 {
         __bindgen_bitfield_unit.set(29usize, 1u8, {
             let unreadable: u8 = unsafe { ::core::mem::transmute(unreadable) };
             unreadable as u64
+        });
+        __bindgen_bitfield_unit.set(30usize, 2u8, {
+            let tc_depth: u8 = unsafe { ::core::mem::transmute(tc_depth) };
+            tc_depth as u64
         });
         __bindgen_bitfield_unit
     }
@@ -13916,7 +13942,7 @@ pub struct sock {
     pub sk_dst_pending_confirm: u32_,
     pub sk_pacing_status: u32_,
     pub sk_frag: page_frag,
-    pub sk_timer: timer_list,
+    pub __bindgen_anon_3: sock__bindgen_ty_4,
     pub sk_pacing_rate: ::aya_ebpf::cty::c_ulong,
     pub sk_zckey: atomic_t,
     pub sk_tskey: atomic_t,
@@ -13962,7 +13988,7 @@ pub struct sock {
     pub sk_peer_cred: *const cred,
     pub sk_stamp: ktime_t,
     pub sk_disconnects: ::aya_ebpf::cty::c_int,
-    pub __bindgen_anon_3: sock__bindgen_ty_4,
+    pub __bindgen_anon_4: sock__bindgen_ty_5,
     pub sk_clockid: u8_,
     pub _bitfield_align_2: [u8; 0],
     pub _bitfield_2: __BindgenBitfieldUnit<[u8; 1usize]>,
@@ -14007,17 +14033,24 @@ pub union sock__bindgen_ty_3 {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub union sock__bindgen_ty_4 {
+    pub sk_timer: timer_list,
+    pub tcp_retransmit_timer: timer_list,
+    pub mptcp_retransmit_timer: timer_list,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union sock__bindgen_ty_5 {
     pub sk_txrehash: u8_,
     pub sk_scm_recv_flags: u8_,
-    pub __bindgen_anon_1: sock__bindgen_ty_4__bindgen_ty_1,
+    pub __bindgen_anon_1: sock__bindgen_ty_5__bindgen_ty_1,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct sock__bindgen_ty_4__bindgen_ty_1 {
+pub struct sock__bindgen_ty_5__bindgen_ty_1 {
     pub _bitfield_align_1: [u8; 0],
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
 }
-impl sock__bindgen_ty_4__bindgen_ty_1 {
+impl sock__bindgen_ty_5__bindgen_ty_1 {
     #[inline]
     pub fn sk_scm_credentials(&self) -> u8_ {
         unsafe { ::core::mem::transmute(self._bitfield_1.get(0usize, 1u8) as u8) }
@@ -14897,6 +14930,7 @@ pub struct bpf_func_state {
     pub in_async_callback_fn: bool_,
     pub in_exception_callback_fn: bool_,
     pub callback_depth: u32_,
+    pub insns_subtotal: u32_,
     pub stack: *mut bpf_stack_state,
     pub allocated_stack: ::aya_ebpf::cty::c_int,
 }
@@ -14908,6 +14942,9 @@ pub struct bpf_mem_alloc {
     pub objcg: *mut obj_cgroup,
     pub percpu: bool_,
     pub work: work_struct,
+    pub dtor_ctx_free:
+        ::core::option::Option<unsafe extern "C" fn(arg1: *mut ::aya_ebpf::cty::c_void)>,
+    pub dtor_ctx: *mut ::aya_ebpf::cty::c_void,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -15161,6 +15198,7 @@ pub struct bpf_insn_aux_data {
     pub prune_point: bool_,
     pub force_checkpoint: bool_,
     pub calls_callback: bool_,
+    pub jump_target: bool_,
     pub scc: u32_,
     pub live_regs_before: u16_,
 }
@@ -16161,6 +16199,13 @@ pub struct bpf_mem_cache {
     pub percpu_size: ::aya_ebpf::cty::c_int,
     pub draining: bool_,
     pub tgt: *mut bpf_mem_cache,
+    pub dtor: ::core::option::Option<
+        unsafe extern "C" fn(
+            arg1: *mut ::aya_ebpf::cty::c_void,
+            arg2: *mut ::aya_ebpf::cty::c_void,
+        ),
+    >,
+    pub dtor_ctx: *mut ::aya_ebpf::cty::c_void,
     pub free_by_rcu: llist_head,
     pub free_by_rcu_tail: *mut llist_node,
     pub waiting_for_gp: llist_head,
@@ -16172,6 +16217,7 @@ pub struct bpf_mem_cache {
     pub waiting_for_gp_ttrace: llist_head,
     pub rcu_ttrace: callback_head,
     pub call_rcu_ttrace_in_progress: atomic_t,
+    pub lock: raw_spinlock_t,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -17001,6 +17047,7 @@ pub struct bpf_prog_aux {
 pub union bpf_prog_aux__bindgen_ty_1 {
     pub work: work_struct,
     pub rcu: callback_head,
+    pub rwork: rcu_work,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -17301,6 +17348,8 @@ pub struct bpf_subprog_info {
     pub postorder_start: u32_,
     pub stack_depth: u16_,
     pub stack_extra: u16_,
+    pub insns_total: u32_,
+    pub insns_self: u32_,
     pub fastcall_stack_off: s16,
     pub _bitfield_align_1: [u8; 0],
     pub _bitfield_1: __BindgenBitfieldUnit<[u8; 2usize]>,
@@ -18318,6 +18367,7 @@ pub struct bpf_verifier_env {
     pub insn_processed: u32_,
     pub prev_jmps_processed: u32_,
     pub jmps_processed: u32_,
+    pub max_stack_depth: u32_,
     pub verification_time: u64_,
     pub max_states_per_insn: u32_,
     pub total_states: u32_,
@@ -18679,6 +18729,9 @@ pub struct queue_limits {
     pub integrity: blk_integrity,
 }
 #[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct lockdep_map {}
+#[repr(C)]
 #[derive(Copy, Clone)]
 pub struct maple_tree {
     pub __bindgen_anon_1: maple_tree__bindgen_ty_1,
@@ -18798,6 +18851,12 @@ pub struct buffer_data_page {
     pub time_stamp: u64_,
     pub commit: local_t,
     pub data: __IncompleteArrayField<::aya_ebpf::cty::c_uchar>,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct buffer_data_read_page {
+    pub order: ::aya_ebpf::cty::c_uint,
+    pub data: *mut buffer_data_page,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -18952,7 +19011,6 @@ pub struct bus_type {
     pub dma_cleanup: ::core::option::Option<unsafe extern "C" fn(arg1: *mut device)>,
     pub pm: *const dev_pm_ops,
     pub driver_override: bool_,
-    pub need_parent_lock: bool_,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -18997,7 +19055,9 @@ pub struct callchain {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct capture_control {
-    pub cc: *mut compact_control,
+    pub zone: *mut zone,
+    pub migratetype: ::aya_ebpf::cty::c_int,
+    pub order: ::aya_ebpf::cty::c_int,
     pub page: *mut page,
 }
 #[repr(C)]
@@ -20690,6 +20750,14 @@ pub struct srcu_usage {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct srcu_struct {
+    pub srcu_ctrp: *mut srcu_ctr,
+    pub sda: *mut srcu_data,
+    pub dep_map: lockdep_map,
+    pub srcu_sup: *mut srcu_usage,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct debugfs_u32_array {
     pub array: *mut u32_,
     pub n_elements: u32_,
@@ -20769,37 +20837,6 @@ pub struct kernel_ethtool_coalesce {
     pub tx_aggr_max_bytes: u32_,
     pub tx_aggr_max_frames: u32_,
     pub tx_aggr_time_usecs: u32_,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct compact_control {
-    pub freepages: [list_head; 11usize],
-    pub migratepages: list_head,
-    pub nr_freepages: ::aya_ebpf::cty::c_uint,
-    pub nr_migratepages: ::aya_ebpf::cty::c_uint,
-    pub free_pfn: ::aya_ebpf::cty::c_ulong,
-    pub migrate_pfn: ::aya_ebpf::cty::c_ulong,
-    pub fast_start_pfn: ::aya_ebpf::cty::c_ulong,
-    pub zone: *mut zone,
-    pub total_migrate_scanned: ::aya_ebpf::cty::c_ulong,
-    pub total_free_scanned: ::aya_ebpf::cty::c_ulong,
-    pub fast_search_fail: ::aya_ebpf::cty::c_ushort,
-    pub search_order: ::aya_ebpf::cty::c_short,
-    pub gfp_mask: gfp_t,
-    pub order: ::aya_ebpf::cty::c_int,
-    pub migratetype: ::aya_ebpf::cty::c_int,
-    pub alloc_flags: ::aya_ebpf::cty::c_uint,
-    pub highest_zoneidx: ::aya_ebpf::cty::c_int,
-    pub mode: migrate_mode::Type,
-    pub ignore_skip_hint: bool_,
-    pub no_set_skip_hint: bool_,
-    pub ignore_block_suitable: bool_,
-    pub direct_compaction: bool_,
-    pub proactive_compaction: bool_,
-    pub whole_zone: bool_,
-    pub contended: bool_,
-    pub finish_pageblock: bool_,
-    pub alloc_contig: bool_,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -22012,59 +22049,6 @@ pub struct ctx_rq_wait {
     pub count: atomic_t,
 }
 #[repr(C)]
-#[derive(Copy, Clone)]
-pub struct dax_device {
-    pub inode: inode,
-    pub cdev: cdev,
-    pub private: *mut ::aya_ebpf::cty::c_void,
-    pub flags: ::aya_ebpf::cty::c_ulong,
-    pub ops: *const dax_operations,
-    pub holder_data: *mut ::aya_ebpf::cty::c_void,
-    pub holder_ops: *const dax_holder_operations,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct dax_holder_operations {
-    pub notify_failure: ::core::option::Option<
-        unsafe extern "C" fn(
-            arg1: *mut dax_device,
-            arg2: u64_,
-            arg3: u64_,
-            arg4: ::aya_ebpf::cty::c_int,
-        ) -> ::aya_ebpf::cty::c_int,
-    >,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct dax_operations {
-    pub direct_access: ::core::option::Option<
-        unsafe extern "C" fn(
-            arg1: *mut dax_device,
-            arg2: ::aya_ebpf::cty::c_ulong,
-            arg3: ::aya_ebpf::cty::c_long,
-            arg4: dax_access_mode::Type,
-            arg5: *mut *mut ::aya_ebpf::cty::c_void,
-            arg6: *mut ::aya_ebpf::cty::c_ulong,
-        ) -> ::aya_ebpf::cty::c_long,
-    >,
-    pub zero_page_range: ::core::option::Option<
-        unsafe extern "C" fn(
-            arg1: *mut dax_device,
-            arg2: ::aya_ebpf::cty::c_ulong,
-            arg3: usize,
-        ) -> ::aya_ebpf::cty::c_int,
-    >,
-    pub recovery_write: ::core::option::Option<
-        unsafe extern "C" fn(
-            arg1: *mut dax_device,
-            arg2: ::aya_ebpf::cty::c_ulong,
-            arg3: *mut ::aya_ebpf::cty::c_void,
-            arg4: usize,
-            arg5: *mut iov_iter,
-        ) -> usize,
-    >,
-}
-#[repr(C)]
 pub struct tty_buffer {
     pub __bindgen_anon_1: tty_buffer__bindgen_ty_1,
     pub used: ::aya_ebpf::cty::c_uint,
@@ -22190,9 +22174,8 @@ pub struct kobj_type {
     pub child_ns_type: ::core::option::Option<
         unsafe extern "C" fn(arg1: *const kobject) -> *const kobj_ns_type_operations,
     >,
-    pub namespace: ::core::option::Option<
-        unsafe extern "C" fn(arg1: *const kobject) -> *const ::aya_ebpf::cty::c_void,
-    >,
+    pub namespace:
+        ::core::option::Option<unsafe extern "C" fn(arg1: *const kobject) -> *const ns_common>,
     pub get_ownership: ::core::option::Option<
         unsafe extern "C" fn(arg1: *const kobject, arg2: *mut kuid_t, arg3: *mut kgid_t),
     >,
@@ -23515,6 +23498,7 @@ pub struct device_type {
     >,
     pub release: ::core::option::Option<unsafe extern "C" fn(arg1: *mut device)>,
     pub pm: *const dev_pm_ops,
+    pub need_parent_lock: bool_,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -24407,6 +24391,7 @@ impl devlink_port_attrs {
 pub struct devlink_port {
     pub list: list_head,
     pub region_list: list_head,
+    pub resource_list: list_head,
     pub devlink: *mut devlink,
     pub ops: *const devlink_port_ops,
     pub index: ::aya_ebpf::cty::c_uint,
@@ -27654,8 +27639,11 @@ pub struct strp_callbacks {
 #[derive(Debug, Copy, Clone)]
 pub struct strparser {
     pub sk: *mut sock,
-    pub _bitfield_align_1: [u8; 0],
-    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
+    pub stopped: u8_,
+    pub paused: u8_,
+    pub aborted: u8_,
+    pub interrupted: u8_,
+    pub unrecov_intr: u8_,
     pub skb_nextp: *mut *mut sk_buff,
     pub skb_head: *mut sk_buff,
     pub need_bytes: ::aya_ebpf::cty::c_uint,
@@ -27663,204 +27651,6 @@ pub struct strparser {
     pub work: work_struct,
     pub stats: strp_stats,
     pub cb: strp_callbacks,
-}
-impl strparser {
-    #[inline]
-    pub fn stopped(&self) -> u32_ {
-        unsafe { ::core::mem::transmute(self._bitfield_1.get(0usize, 1u8) as u32) }
-    }
-    #[inline]
-    pub fn set_stopped(&mut self, val: u32_) {
-        unsafe {
-            let val: u32 = ::core::mem::transmute(val);
-            self._bitfield_1.set(0usize, 1u8, val as u64)
-        }
-    }
-    #[inline]
-    pub unsafe fn stopped_raw(this: *const Self) -> u32_ {
-        unsafe {
-            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get(
-                ::core::ptr::addr_of!((*this)._bitfield_1),
-                0usize,
-                1u8,
-            ) as u32)
-        }
-    }
-    #[inline]
-    pub unsafe fn set_stopped_raw(this: *mut Self, val: u32_) {
-        unsafe {
-            let val: u32 = ::core::mem::transmute(val);
-            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set(
-                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
-                0usize,
-                1u8,
-                val as u64,
-            )
-        }
-    }
-    #[inline]
-    pub fn paused(&self) -> u32_ {
-        unsafe { ::core::mem::transmute(self._bitfield_1.get(1usize, 1u8) as u32) }
-    }
-    #[inline]
-    pub fn set_paused(&mut self, val: u32_) {
-        unsafe {
-            let val: u32 = ::core::mem::transmute(val);
-            self._bitfield_1.set(1usize, 1u8, val as u64)
-        }
-    }
-    #[inline]
-    pub unsafe fn paused_raw(this: *const Self) -> u32_ {
-        unsafe {
-            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get(
-                ::core::ptr::addr_of!((*this)._bitfield_1),
-                1usize,
-                1u8,
-            ) as u32)
-        }
-    }
-    #[inline]
-    pub unsafe fn set_paused_raw(this: *mut Self, val: u32_) {
-        unsafe {
-            let val: u32 = ::core::mem::transmute(val);
-            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set(
-                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
-                1usize,
-                1u8,
-                val as u64,
-            )
-        }
-    }
-    #[inline]
-    pub fn aborted(&self) -> u32_ {
-        unsafe { ::core::mem::transmute(self._bitfield_1.get(2usize, 1u8) as u32) }
-    }
-    #[inline]
-    pub fn set_aborted(&mut self, val: u32_) {
-        unsafe {
-            let val: u32 = ::core::mem::transmute(val);
-            self._bitfield_1.set(2usize, 1u8, val as u64)
-        }
-    }
-    #[inline]
-    pub unsafe fn aborted_raw(this: *const Self) -> u32_ {
-        unsafe {
-            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get(
-                ::core::ptr::addr_of!((*this)._bitfield_1),
-                2usize,
-                1u8,
-            ) as u32)
-        }
-    }
-    #[inline]
-    pub unsafe fn set_aborted_raw(this: *mut Self, val: u32_) {
-        unsafe {
-            let val: u32 = ::core::mem::transmute(val);
-            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set(
-                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
-                2usize,
-                1u8,
-                val as u64,
-            )
-        }
-    }
-    #[inline]
-    pub fn interrupted(&self) -> u32_ {
-        unsafe { ::core::mem::transmute(self._bitfield_1.get(3usize, 1u8) as u32) }
-    }
-    #[inline]
-    pub fn set_interrupted(&mut self, val: u32_) {
-        unsafe {
-            let val: u32 = ::core::mem::transmute(val);
-            self._bitfield_1.set(3usize, 1u8, val as u64)
-        }
-    }
-    #[inline]
-    pub unsafe fn interrupted_raw(this: *const Self) -> u32_ {
-        unsafe {
-            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get(
-                ::core::ptr::addr_of!((*this)._bitfield_1),
-                3usize,
-                1u8,
-            ) as u32)
-        }
-    }
-    #[inline]
-    pub unsafe fn set_interrupted_raw(this: *mut Self, val: u32_) {
-        unsafe {
-            let val: u32 = ::core::mem::transmute(val);
-            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set(
-                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
-                3usize,
-                1u8,
-                val as u64,
-            )
-        }
-    }
-    #[inline]
-    pub fn unrecov_intr(&self) -> u32_ {
-        unsafe { ::core::mem::transmute(self._bitfield_1.get(4usize, 1u8) as u32) }
-    }
-    #[inline]
-    pub fn set_unrecov_intr(&mut self, val: u32_) {
-        unsafe {
-            let val: u32 = ::core::mem::transmute(val);
-            self._bitfield_1.set(4usize, 1u8, val as u64)
-        }
-    }
-    #[inline]
-    pub unsafe fn unrecov_intr_raw(this: *const Self) -> u32_ {
-        unsafe {
-            ::core::mem::transmute(<__BindgenBitfieldUnit<[u8; 1usize]>>::raw_get(
-                ::core::ptr::addr_of!((*this)._bitfield_1),
-                4usize,
-                1u8,
-            ) as u32)
-        }
-    }
-    #[inline]
-    pub unsafe fn set_unrecov_intr_raw(this: *mut Self, val: u32_) {
-        unsafe {
-            let val: u32 = ::core::mem::transmute(val);
-            <__BindgenBitfieldUnit<[u8; 1usize]>>::raw_set(
-                ::core::ptr::addr_of_mut!((*this)._bitfield_1),
-                4usize,
-                1u8,
-                val as u64,
-            )
-        }
-    }
-    #[inline]
-    pub fn new_bitfield_1(
-        stopped: u32_,
-        paused: u32_,
-        aborted: u32_,
-        interrupted: u32_,
-        unrecov_intr: u32_,
-    ) -> __BindgenBitfieldUnit<[u8; 1usize]> {
-        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 1usize]> = Default::default();
-        __bindgen_bitfield_unit.set(0usize, 1u8, {
-            let stopped: u32 = unsafe { ::core::mem::transmute(stopped) };
-            stopped as u64
-        });
-        __bindgen_bitfield_unit.set(1usize, 1u8, {
-            let paused: u32 = unsafe { ::core::mem::transmute(paused) };
-            paused as u64
-        });
-        __bindgen_bitfield_unit.set(2usize, 1u8, {
-            let aborted: u32 = unsafe { ::core::mem::transmute(aborted) };
-            aborted as u64
-        });
-        __bindgen_bitfield_unit.set(3usize, 1u8, {
-            let interrupted: u32 = unsafe { ::core::mem::transmute(interrupted) };
-            interrupted as u64
-        });
-        __bindgen_bitfield_unit.set(4usize, 1u8, {
-            let unrecov_intr: u32 = unsafe { ::core::mem::transmute(unrecov_intr) };
-            unrecov_intr as u64
-        });
-        __bindgen_bitfield_unit
-    }
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -29263,8 +29053,8 @@ pub struct eventfs_entry {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct eventfs_inode {
+    pub list: list_head,
     pub __bindgen_anon_1: eventfs_inode__bindgen_ty_1,
-    pub children: list_head,
     pub entries: *const eventfs_entry,
     pub name: *const ::aya_ebpf::cty::c_char,
     pub entry_attrs: *mut eventfs_attr,
@@ -29278,7 +29068,7 @@ pub struct eventfs_inode {
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub union eventfs_inode__bindgen_ty_1 {
-    pub list: list_head,
+    pub children: list_head,
     pub rcu: callback_head,
 }
 impl eventfs_inode {
@@ -29412,6 +29202,11 @@ pub struct exception_table_entry {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct exportfs_block_ops {
+    _unused: [u8; 0],
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct export_operations {
     pub encode_fh: ::core::option::Option<
         unsafe extern "C" fn(
@@ -29447,32 +29242,6 @@ pub struct export_operations {
     pub get_parent: ::core::option::Option<unsafe extern "C" fn(arg1: *mut dentry) -> *mut dentry>,
     pub commit_metadata:
         ::core::option::Option<unsafe extern "C" fn(arg1: *mut inode) -> ::aya_ebpf::cty::c_int>,
-    pub get_uuid: ::core::option::Option<
-        unsafe extern "C" fn(
-            arg1: *mut super_block,
-            arg2: *mut u8_,
-            arg3: *mut u32_,
-            arg4: *mut u64_,
-        ) -> ::aya_ebpf::cty::c_int,
-    >,
-    pub map_blocks: ::core::option::Option<
-        unsafe extern "C" fn(
-            arg1: *mut inode,
-            arg2: loff_t,
-            arg3: u64_,
-            arg4: *mut iomap,
-            arg5: bool_,
-            arg6: *mut u32_,
-        ) -> ::aya_ebpf::cty::c_int,
-    >,
-    pub commit_blocks: ::core::option::Option<
-        unsafe extern "C" fn(
-            arg1: *mut inode,
-            arg2: *mut iomap,
-            arg3: ::aya_ebpf::cty::c_int,
-            arg4: *mut iattr,
-        ) -> ::aya_ebpf::cty::c_int,
-    >,
     pub permission: ::core::option::Option<
         unsafe extern "C" fn(
             arg1: *mut handle_to_path_ctx,
@@ -29483,6 +29252,7 @@ pub struct export_operations {
         unsafe extern "C" fn(arg1: *const path, arg2: ::aya_ebpf::cty::c_uint) -> *mut file,
     >,
     pub flags: ::aya_ebpf::cty::c_ulong,
+    pub block_ops: *const exportfs_block_ops,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -31834,6 +31604,7 @@ pub struct inet_frag_queue {
     pub tstamp_type: u8_,
     pub flags: __u8,
     pub max_size: u16_,
+    pub truesize: ::aya_ebpf::cty::c_uint,
     pub fqdir: *mut fqdir,
     pub rcu: callback_head,
 }
@@ -32312,8 +32083,8 @@ pub struct fscrypt_operations {
     pub get_devices: ::core::option::Option<
         unsafe extern "C" fn(
             arg1: *mut super_block,
-            arg2: *mut ::aya_ebpf::cty::c_uint,
-        ) -> *mut *mut block_device,
+            arg2: *mut *mut block_device,
+        ) -> ::aya_ebpf::cty::c_uint,
     >,
 }
 impl fscrypt_operations {
@@ -32744,16 +32515,8 @@ pub struct futex_hash_bucket {
     pub waiters: atomic_t,
     pub lock: spinlock_t,
     pub chain: plist_head,
-    pub priv_: *mut futex_private_hash,
     pub _bitfield_align_1: [u8; 0],
-    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 32usize]>,
-}
-impl futex_hash_bucket {
-    #[inline]
-    pub fn new_bitfield_1() -> __BindgenBitfieldUnit<[u8; 32usize]> {
-        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 32usize]> = Default::default();
-        __bindgen_bitfield_unit
-    }
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 40usize]>,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -32780,7 +32543,7 @@ pub struct futex_key__bindgen_ty_2 {
 #[derive(Copy, Clone)]
 pub union futex_key__bindgen_ty_2__bindgen_ty_1 {
     pub mm: *mut mm_struct,
-    pub __tmp: u64_,
+    pub mm_seq: u64_,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -34225,6 +33988,13 @@ pub struct ib_device_ops {
             arg1: *mut ib_device,
             arg2: u32_,
             arg3: *mut ib_port_attr,
+        ) -> ::aya_ebpf::cty::c_int,
+    >,
+    pub query_port_speed: ::core::option::Option<
+        unsafe extern "C" fn(
+            arg1: *mut ib_device,
+            arg2: u32_,
+            arg3: *mut u64_,
         ) -> ::aya_ebpf::cty::c_int,
     >,
     pub modify_port: ::core::option::Option<
@@ -36329,6 +36099,23 @@ pub struct ieee80211_sta_eht_cap {
     pub eht_mcs_nss_supp: ieee80211_eht_mcs_nss_supp,
     pub eht_ppe_thres: [u8_; 32usize],
 }
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ieee80211_uhr_cap_mac {
+    pub mac_cap: [u8_; 5usize],
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ieee80211_uhr_cap_phy {
+    pub cap: u8_,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct ieee80211_sta_uhr_cap {
+    pub has_uhr: bool_,
+    pub mac: ieee80211_uhr_cap_mac,
+    pub phy: ieee80211_uhr_cap_phy,
+}
 #[repr(C, packed)]
 #[derive(Copy, Clone)]
 pub struct ieee80211_sband_iftype_data {
@@ -36336,6 +36123,7 @@ pub struct ieee80211_sband_iftype_data {
     pub he_cap: ieee80211_sta_he_cap,
     pub he_6ghz_capa: ieee80211_he_6ghz_capa,
     pub eht_cap: ieee80211_sta_eht_cap,
+    pub uhr_cap: ieee80211_sta_uhr_cap,
     pub vendor_elems: ieee80211_sband_iftype_data__bindgen_ty_1,
 }
 #[repr(C)]
@@ -37463,7 +37251,7 @@ pub struct io_wq_work_node {
 }
 pub type io_tw_token_t = io_tw_state;
 pub type io_req_tw_func_t =
-    ::core::option::Option<unsafe extern "C" fn(arg1: *mut io_kiocb, arg2: io_tw_token_t)>;
+    ::core::option::Option<unsafe extern "C" fn(arg1: io_tw_req, arg2: io_tw_token_t)>;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct io_task_work {
@@ -37640,8 +37428,11 @@ pub struct io_ring_ctx {
     pub ref_comp: completion,
     pub iowq_limits: [u32_; 2usize],
     pub poll_wq_task_work: callback_head,
+    pub poll_wq_rcu: callback_head,
+    pub poll_wq_rcu_pending: atomic_t,
     pub defer_list: list_head,
     pub nr_drained: ::aya_ebpf::cty::c_uint,
+    pub drain_req: *mut io_kiocb,
     pub nr_req_allocated: ::aya_ebpf::cty::c_uint,
     pub napi_list: list_head,
     pub napi_lock: spinlock_t,
@@ -37654,7 +37445,7 @@ pub struct io_ring_ctx {
     pub ring_region: io_mapped_region,
     pub param_region: io_mapped_region,
     pub _bitfield_align_1: [u8; 0],
-    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 32usize]>,
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 56usize]>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -38224,13 +38015,6 @@ impl io_ring_ctx__bindgen_ty_5 {
         __bindgen_bitfield_unit
     }
 }
-impl io_ring_ctx {
-    #[inline]
-    pub fn new_bitfield_1() -> __BindgenBitfieldUnit<[u8; 32usize]> {
-        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 32usize]> = Default::default();
-        __bindgen_bitfield_unit
-    }
-}
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct io_uring {
@@ -38279,6 +38063,7 @@ pub union io_rsrc_node__bindgen_ty_1 {
 #[derive(Copy, Clone)]
 pub struct io_sq_data {
     pub refs: refcount_t,
+    pub free_refs: refcount_t,
     pub park_pending: atomic_t,
     pub lock: mutex,
     pub ctx_list: list_head,
@@ -38290,7 +38075,6 @@ pub struct io_sq_data {
     pub task_tgid: pid_t,
     pub work_time: u64_,
     pub state: ::aya_ebpf::cty::c_ulong,
-    pub exited: completion,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -38334,7 +38118,14 @@ pub struct io_tlb_slot {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
-pub struct io_tw_state {}
+pub struct io_tw_req {
+    pub req: *mut io_kiocb,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct io_tw_state {
+    pub cancel: bool_,
+}
 pub type io_uring_cmd_tw_t = ::core::option::Option<
     unsafe extern "C" fn(arg1: *mut io_uring_cmd, arg2: ::aya_ebpf::cty::c_uint),
 >;
@@ -38416,24 +38207,23 @@ pub struct io_wq_hash {
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
+pub struct rt6_info {
+    pub dst: dst_entry,
+    pub from: *mut fib6_info,
+    pub sernum: ::aya_ebpf::cty::c_int,
+    pub rt6i_dst: rt6key,
+    pub rt6i_src: rt6key,
+    pub rt6i_gateway: in6_addr,
+    pub rt6i_idev: *mut inet6_dev,
+    pub rt6i_flags: u32_,
+    pub rt6i_nfheader_len: ::aya_ebpf::cty::c_ushort,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
 pub struct ioam6_pernet_data {
     pub lock: mutex,
     pub namespaces: rhashtable,
     pub schemas: rhashtable,
-}
-#[repr(C)]
-#[derive(Debug, Copy, Clone)]
-pub struct iomap {
-    pub addr: u64_,
-    pub offset: loff_t,
-    pub length: u64_,
-    pub type_: u16_,
-    pub flags: u16_,
-    pub bdev: *mut block_device,
-    pub dax_dev: *mut dax_device,
-    pub inline_data: *mut ::aya_ebpf::cty::c_void,
-    pub private: *mut ::aya_ebpf::cty::c_void,
-    pub validity_cookie: u64_,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -38520,7 +38310,11 @@ pub struct iommu_dma_msi_cookie {
 #[derive(Debug, Copy, Clone)]
 pub struct iommu_domain_ops {
     pub attach_dev: ::core::option::Option<
-        unsafe extern "C" fn(arg1: *mut iommu_domain, arg2: *mut device) -> ::aya_ebpf::cty::c_int,
+        unsafe extern "C" fn(
+            arg1: *mut iommu_domain,
+            arg2: *mut device,
+            arg3: *mut iommu_domain,
+        ) -> ::aya_ebpf::cty::c_int,
     >,
     pub set_dev_pasid: ::core::option::Option<
         unsafe extern "C" fn(
@@ -39340,6 +39134,7 @@ pub struct iova_bitmap {
     pub mapped_total_index: ::aya_ebpf::cty::c_ulong,
     pub iova: ::aya_ebpf::cty::c_ulong,
     pub length: usize,
+    pub err: ::aya_ebpf::cty::c_int,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -39516,6 +39311,7 @@ pub struct ip_sf_list {
     pub sf_gsresp: ::aya_ebpf::cty::c_uchar,
     pub sf_oldin: ::aya_ebpf::cty::c_uchar,
     pub sf_crcount: ::aya_ebpf::cty::c_uchar,
+    pub rcu: callback_head,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -40035,13 +39831,14 @@ pub struct irqaction {
     pub thread_mask: ::aya_ebpf::cty::c_ulong,
     pub name: *const ::aya_ebpf::cty::c_char,
     pub dir: *mut proc_dir_entry,
+    pub thread_dtor: callback_head,
     pub _bitfield_align_1: [u8; 0],
-    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 32usize]>,
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 16usize]>,
 }
 impl irqaction {
     #[inline]
-    pub fn new_bitfield_1() -> __BindgenBitfieldUnit<[u8; 32usize]> {
-        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 32usize]> = Default::default();
+    pub fn new_bitfield_1() -> __BindgenBitfieldUnit<[u8; 16usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 16usize]> = Default::default();
         __bindgen_bitfield_unit
     }
 }
@@ -40402,7 +40199,7 @@ pub struct kernfs_node {
     pub __parent: *mut kernfs_node,
     pub name: *const ::aya_ebpf::cty::c_char,
     pub rb: rb_node,
-    pub ns: *const ::aya_ebpf::cty::c_void,
+    pub ns: *const ns_common,
     pub hash: ::aya_ebpf::cty::c_uint,
     pub flags: ::aya_ebpf::cty::c_ushort,
     pub mode: umode_t,
@@ -40648,6 +40445,8 @@ pub struct keyring_index_key {
     pub type_: *mut key_type,
     pub domain_tag: *mut key_tag,
     pub description: *const ::aya_ebpf::cty::c_char,
+    pub type_id: u64_,
+    pub domain_id: u64_,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -40716,6 +40515,8 @@ pub struct key__bindgen_ty_3__bindgen_ty_1 {
     pub type_: *mut key_type,
     pub domain_tag: *mut key_tag,
     pub description: *mut ::aya_ebpf::cty::c_char,
+    pub type_id: u64_,
+    pub domain_id: u64_,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -40780,6 +40581,7 @@ pub struct key_restriction {
 #[derive(Debug, Copy, Clone)]
 pub struct key_tag {
     pub rcu: callback_head,
+    pub index_id: atomic64_t,
     pub usage: refcount_t,
     pub removed: bool_,
 }
@@ -40854,6 +40656,7 @@ pub struct key_type {
             arg3: *const ::aya_ebpf::cty::c_void,
         ) -> ::aya_ebpf::cty::c_int,
     >,
+    pub index_id: atomic64_t,
     pub link: list_head,
     pub lock_class: lock_class_key,
 }
@@ -41056,14 +40859,11 @@ pub struct kmem_cache_node {
 pub struct kobj_ns_type_operations {
     pub type_: kobj_ns_type::Type,
     pub current_may_mount: ::core::option::Option<unsafe extern "C" fn() -> bool_>,
-    pub grab_current_ns:
-        ::core::option::Option<unsafe extern "C" fn() -> *mut ::aya_ebpf::cty::c_void>,
-    pub netlink_ns: ::core::option::Option<
-        unsafe extern "C" fn(arg1: *mut sock) -> *const ::aya_ebpf::cty::c_void,
-    >,
-    pub initial_ns:
-        ::core::option::Option<unsafe extern "C" fn() -> *const ::aya_ebpf::cty::c_void>,
-    pub drop_ns: ::core::option::Option<unsafe extern "C" fn(arg1: *mut ::aya_ebpf::cty::c_void)>,
+    pub grab_current_ns: ::core::option::Option<unsafe extern "C" fn() -> *mut ns_common>,
+    pub netlink_ns:
+        ::core::option::Option<unsafe extern "C" fn(arg1: *mut sock) -> *const ns_common>,
+    pub initial_ns: ::core::option::Option<unsafe extern "C" fn() -> *const ns_common>,
+    pub drop_ns: ::core::option::Option<unsafe extern "C" fn(arg1: *mut ns_common)>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -41616,13 +41416,13 @@ pub struct lru_gen_folio {
     pub max_seq: ::aya_ebpf::cty::c_ulong,
     pub min_seq: [::aya_ebpf::cty::c_ulong; 2usize],
     pub timestamps: [::aya_ebpf::cty::c_ulong; 4usize],
-    pub folios: [list_head; 40usize],
-    pub nr_pages: [::aya_ebpf::cty::c_long; 40usize],
-    pub avg_refaulted: [::aya_ebpf::cty::c_ulong; 8usize],
-    pub avg_total: [::aya_ebpf::cty::c_ulong; 8usize],
-    pub protected: [::aya_ebpf::cty::c_ulong; 8usize],
-    pub evicted: [atomic_long_t; 8usize],
-    pub refaulted: [atomic_long_t; 8usize],
+    pub folios: [[[list_head; 5usize]; 2usize]; 4usize],
+    pub nr_pages: [[[::aya_ebpf::cty::c_long; 5usize]; 2usize]; 4usize],
+    pub avg_refaulted: [[::aya_ebpf::cty::c_ulong; 4usize]; 2usize],
+    pub avg_total: [[::aya_ebpf::cty::c_ulong; 4usize]; 2usize],
+    pub protected: [[[::aya_ebpf::cty::c_ulong; 4usize]; 2usize]; 1usize],
+    pub evicted: [[[atomic_long_t; 4usize]; 2usize]; 1usize],
+    pub refaulted: [[[atomic_long_t; 4usize]; 2usize]; 1usize],
     pub enabled: bool_,
     pub gen_: u8_,
     pub seg: u8_,
@@ -41633,7 +41433,7 @@ pub struct lru_gen_folio {
 pub struct lru_gen_memcg {
     pub seq: ::aya_ebpf::cty::c_ulong,
     pub nr_memcgs: [::aya_ebpf::cty::c_ulong; 3usize],
-    pub fifo: [hlist_nulls_head; 24usize],
+    pub fifo: [[hlist_nulls_head; 8usize]; 3usize],
     pub lock: spinlock_t,
 }
 #[repr(C)]
@@ -41649,7 +41449,7 @@ pub struct lru_gen_mm_state {
     pub head: *mut list_head,
     pub tail: *mut list_head,
     pub filters: [*mut ::aya_ebpf::cty::c_ulong; 2usize],
-    pub stats: [::aya_ebpf::cty::c_ulong; 4usize],
+    pub stats: [[::aya_ebpf::cty::c_ulong; 4usize]; 1usize],
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -41657,7 +41457,7 @@ pub struct lru_gen_mm_walk {
     pub lruvec: *mut lruvec,
     pub seq: ::aya_ebpf::cty::c_ulong,
     pub next_addr: ::aya_ebpf::cty::c_ulong,
-    pub nr_pages: [::aya_ebpf::cty::c_int; 40usize],
+    pub nr_pages: [[[::aya_ebpf::cty::c_int; 5usize]; 2usize]; 4usize],
     pub mm_stats: [::aya_ebpf::cty::c_int; 4usize],
     pub batched: ::aya_ebpf::cty::c_int,
     pub swappiness: ::aya_ebpf::cty::c_int,
@@ -42193,7 +41993,7 @@ pub struct mem_cgroup_per_node {
     pub _bitfield_align_2: [u8; 0],
     pub _bitfield_2: __BindgenBitfieldUnit<[u8; 16usize]>,
     pub _pad2_: cacheline_padding,
-    pub lru_zone_size: [::aya_ebpf::cty::c_ulong; 25usize],
+    pub lru_zone_size: [[::aya_ebpf::cty::c_ulong; 5usize]; 5usize],
     pub iter: mem_cgroup_reclaim_iter,
     pub _bitfield_align_3: [u8; 0],
     pub _bitfield_3: __BindgenBitfieldUnit<[u8; 40usize]>,
@@ -42480,6 +42280,7 @@ pub struct mm_struct__bindgen_ty_1 {
     pub mmlist: list_head,
     pub vma_writer_wait: rcuwait,
     pub mm_lock_seq: seqcount_t,
+    pub futex_unique_id: atomic64_t,
     pub futex_hash_lock: mutex,
     pub futex_phash: *mut futex_private_hash,
     pub futex_phash_new: *mut futex_private_hash,
@@ -42535,7 +42336,7 @@ pub struct mm_struct__bindgen_ty_1 {
     pub lru_gen: mm_struct__bindgen_ty_1__bindgen_ty_2,
     pub mm_id: mm_id_t,
     pub _bitfield_align_1: [u8; 0],
-    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 48usize]>,
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 40usize]>,
     pub __bindgen_padding_0: u32,
 }
 #[repr(C)]
@@ -42629,7 +42430,8 @@ pub struct mnt_namespace__bindgen_ty_1 {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct mnt_pcp {
-    pub mnt_count: ::aya_ebpf::cty::c_int,
+    pub mnt_gets: ::aya_ebpf::cty::c_uint,
+    pub mnt_puts: ::aya_ebpf::cty::c_uint,
     pub mnt_writers: ::aya_ebpf::cty::c_int,
 }
 #[repr(C)]
@@ -44041,6 +43843,8 @@ pub struct netns_nf {
     pub hooks_bridge: [*mut nf_hook_entries; 5usize],
     pub defrag_ipv4_users: ::aya_ebpf::cty::c_uint,
     pub defrag_ipv6_users: ::aya_ebpf::cty::c_uint,
+    pub hook_base_seq: ::aya_ebpf::cty::c_uint,
+    pub nat_hook_base_seq: ::aya_ebpf::cty::c_uint,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -44336,7 +44140,7 @@ pub struct net {
     pub gen_: *mut net_generic,
     pub bpf: netns_bpf,
     pub _bitfield_align_2: [u8; 0],
-    pub _bitfield_2: __BindgenBitfieldUnit<[u8; 24usize]>,
+    pub _bitfield_2: __BindgenBitfieldUnit<[u8; 16usize]>,
     pub xfrm: netns_xfrm,
     pub net_cookie: u64_,
     pub ipvs: *mut netns_ipvs,
@@ -44352,8 +44156,8 @@ pub struct net {
 }
 impl net {
     #[inline]
-    pub fn new_bitfield_2() -> __BindgenBitfieldUnit<[u8; 24usize]> {
-        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 24usize]> = Default::default();
+    pub fn new_bitfield_2() -> __BindgenBitfieldUnit<[u8; 16usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 16usize]> = Default::default();
         __bindgen_bitfield_unit
     }
     #[inline]
@@ -44466,19 +44270,6 @@ impl rtable {
         });
         __bindgen_bitfield_unit
     }
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub struct rt6_info {
-    pub dst: dst_entry,
-    pub from: *mut fib6_info,
-    pub sernum: ::aya_ebpf::cty::c_int,
-    pub rt6i_dst: rt6key,
-    pub rt6i_src: rt6key,
-    pub rt6i_gateway: in6_addr,
-    pub rt6i_idev: *mut inet6_dev,
-    pub rt6i_flags: u32_,
-    pub rt6i_nfheader_len: ::aya_ebpf::cty::c_ushort,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -44710,6 +44501,8 @@ pub struct net_device {
     pub state: ::aya_ebpf::cty::c_ulong,
     pub flags: ::aya_ebpf::cty::c_uint,
     pub hard_header_len: ::aya_ebpf::cty::c_ushort,
+    pub _bitfield_align_1: [u8; 0],
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
     pub features: netdev_features_t,
     pub ip6_ptr: *mut inet6_dev,
     pub __cacheline_group_end__net_device_read_txrx: __IncompleteArrayField<__u8>,
@@ -44789,6 +44582,8 @@ pub struct net_device {
     pub promiscuity: ::aya_ebpf::cty::c_uint,
     pub allmulti: ::aya_ebpf::cty::c_uint,
     pub uc_promisc: bool_,
+    pub rx_mode_node: list_head,
+    pub rx_mode_tracker: netdevice_tracker,
     pub ip_ptr: *mut in_device,
     pub fib_nh_head: hlist_head,
     pub vlan_info: *mut vlan_info,
@@ -44817,6 +44612,8 @@ pub struct net_device {
     pub qdisc_hash: [hlist_head; 16usize],
     pub watchdog_timer: timer_list,
     pub watchdog_timeo: ::aya_ebpf::cty::c_int,
+    pub watchdog_lock: spinlock_t,
+    pub watchdog_ref_held: bool_,
     pub proto_down_reason: u32_,
     pub todo_list: list_head,
     pub pcpu_refcnt: *mut ::aya_ebpf::cty::c_int,
@@ -44830,8 +44627,6 @@ pub struct net_device {
     pub priv_destructor: ::core::option::Option<unsafe extern "C" fn(arg1: *mut net_device)>,
     pub ml_priv: *mut ::aya_ebpf::cty::c_void,
     pub ml_priv_type: netdev_ml_priv_type::Type,
-    pub _bitfield_align_1: [u8; 0],
-    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 1usize]>,
     pub garp_port: *mut garp_port,
     pub mrp_port: *mut mrp_port,
     pub dm_private: *mut dm_hw_stat_delta,
@@ -44885,7 +44680,7 @@ pub struct net_device {
     pub neighbours: [hlist_head; 2usize],
     pub hwprov: *mut hwtstamp_provider,
     pub _bitfield_align_3: [u8; 0],
-    pub _bitfield_3: __BindgenBitfieldUnit<[u8; 48usize]>,
+    pub _bitfield_3: __BindgenBitfieldUnit<[u8; 24usize]>,
     pub priv_: __IncompleteArrayField<u8_>,
 }
 #[repr(C)]
@@ -45372,6 +45167,11 @@ impl net_device {
         });
         __bindgen_bitfield_unit
     }
+    #[inline]
+    pub fn new_bitfield_3() -> __BindgenBitfieldUnit<[u8; 24usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 24usize]> = Default::default();
+        __bindgen_bitfield_unit
+    }
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -45415,6 +45215,13 @@ pub struct net_device_ops {
         unsafe extern "C" fn(arg1: *mut net_device, arg2: ::aya_ebpf::cty::c_int),
     >,
     pub ndo_set_rx_mode: ::core::option::Option<unsafe extern "C" fn(arg1: *mut net_device)>,
+    pub ndo_set_rx_mode_async: ::core::option::Option<
+        unsafe extern "C" fn(
+            arg1: *mut net_device,
+            arg2: *mut netdev_hw_addr_list,
+            arg3: *mut netdev_hw_addr_list,
+        ),
+    >,
     pub ndo_set_mac_address: ::core::option::Option<
         unsafe extern "C" fn(
             arg1: *mut net_device,
@@ -46225,13 +46032,19 @@ impl netdev_queue {
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
+pub struct netdev_queue_config {
+    pub rx_page_size: u32_,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
 pub struct netdev_queue_mgmt_ops {
     pub ndo_queue_mem_size: usize,
     pub ndo_queue_mem_alloc: ::core::option::Option<
         unsafe extern "C" fn(
             arg1: *mut net_device,
-            arg2: *mut ::aya_ebpf::cty::c_void,
-            arg3: ::aya_ebpf::cty::c_int,
+            arg2: *mut netdev_queue_config,
+            arg3: *mut ::aya_ebpf::cty::c_void,
+            arg4: ::aya_ebpf::cty::c_int,
         ) -> ::aya_ebpf::cty::c_int,
     >,
     pub ndo_queue_mem_free: ::core::option::Option<
@@ -46240,8 +46053,9 @@ pub struct netdev_queue_mgmt_ops {
     pub ndo_queue_start: ::core::option::Option<
         unsafe extern "C" fn(
             arg1: *mut net_device,
-            arg2: *mut ::aya_ebpf::cty::c_void,
-            arg3: ::aya_ebpf::cty::c_int,
+            arg2: *mut netdev_queue_config,
+            arg3: *mut ::aya_ebpf::cty::c_void,
+            arg4: ::aya_ebpf::cty::c_int,
         ) -> ::aya_ebpf::cty::c_int,
     >,
     pub ndo_queue_stop: ::core::option::Option<
@@ -46251,9 +46065,13 @@ pub struct netdev_queue_mgmt_ops {
             arg3: ::aya_ebpf::cty::c_int,
         ) -> ::aya_ebpf::cty::c_int,
     >,
+    pub ndo_default_qcfg: ::core::option::Option<
+        unsafe extern "C" fn(arg1: *mut net_device, arg2: *mut netdev_queue_config),
+    >,
     pub ndo_queue_get_dma_dev: ::core::option::Option<
         unsafe extern "C" fn(arg1: *mut net_device, arg2: ::aya_ebpf::cty::c_int) -> *mut device,
     >,
+    pub supported_params: ::aya_ebpf::cty::c_uint,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -46320,6 +46138,7 @@ impl xdp_rxq_info {
 pub struct pp_memory_provider_params {
     pub mp_priv: *mut ::aya_ebpf::cty::c_void,
     pub mp_ops: *const memory_provider_ops,
+    pub rx_page_size: u32_,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -46333,7 +46152,10 @@ pub struct netdev_rx_queue {
     pub dev_tracker: netdevice_tracker,
     pub pool: *mut xsk_buff_pool,
     pub napi: *mut napi_struct,
+    pub qcfg: netdev_queue_config,
     pub mp_params: pp_memory_provider_params,
+    pub _bitfield_align_1: [u8; 0],
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 48usize]>,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -46710,8 +46532,9 @@ pub struct nf_conntrack_expect {
         unsafe extern "C" fn(arg1: *mut nf_conn, arg2: *mut nf_conntrack_expect),
     >,
     pub helper: *mut nf_conntrack_helper,
+    pub assign_helper: *mut nf_conntrack_helper,
     pub master: *mut nf_conn,
-    pub timeout: timer_list,
+    pub timeout: u32_,
     pub saved_addr: nf_inet_addr,
     pub saved_proto: nf_conntrack_man_proto,
     pub dir: ip_conntrack_dir::Type,
@@ -46745,7 +46568,7 @@ pub struct nf_ct_event_notifier {
 pub struct nf_ct_ext {
     pub offset: [u8_; 10usize],
     pub len: u8_,
-    pub gen_id: ::aya_ebpf::cty::c_uint,
+    pub __bindgen_padding_0: [u8; 5usize],
     pub data: __IncompleteArrayField<::aya_ebpf::cty::c_char>,
 }
 #[repr(C)]
@@ -53226,6 +53049,7 @@ pub struct pidfs_exit_info {
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct pidfs_attr {
+    pub attr_mask: ::aya_ebpf::cty::c_ulong,
     pub xattrs: *mut simple_xattrs,
     pub __pei: pidfs_exit_info,
     pub exit_info: *mut pidfs_exit_info,
@@ -53959,7 +53783,6 @@ pub struct proto {
             arg2: *mut msghdr,
             arg3: usize,
             arg4: ::aya_ebpf::cty::c_int,
-            arg5: *mut ::aya_ebpf::cty::c_int,
         ) -> ::aya_ebpf::cty::c_int,
     >,
     pub splice_eof: ::core::option::Option<unsafe extern "C" fn(arg1: *mut socket)>,
@@ -54441,8 +54264,8 @@ pub struct psi_group {
     pub avgs_work: delayed_work,
     pub avg_triggers: list_head,
     pub avg_nr_triggers: [u32_; 7usize],
-    pub total: [u64_; 14usize],
-    pub avg: [::aya_ebpf::cty::c_ulong; 21usize],
+    pub total: [[u64_; 7usize]; 2usize],
+    pub avg: [[::aya_ebpf::cty::c_ulong; 3usize]; 7usize],
     pub rtpoll_task: *mut task_struct,
     pub rtpoll_timer: timer_list,
     pub rtpoll_wait: wait_queue_head_t,
@@ -54464,7 +54287,7 @@ pub struct psi_group_cpu {
     pub state_mask: u32_,
     pub times: [u32_; 8usize],
     pub state_start: u64_,
-    pub times_prev: [u32_; 16usize],
+    pub times_prev: [[u32_; 8usize]; 2usize],
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -55074,6 +54897,8 @@ pub struct regcache_ops {
     pub init:
         ::core::option::Option<unsafe extern "C" fn(arg1: *mut regmap) -> ::aya_ebpf::cty::c_int>,
     pub exit:
+        ::core::option::Option<unsafe extern "C" fn(arg1: *mut regmap) -> ::aya_ebpf::cty::c_int>,
+    pub populate:
         ::core::option::Option<unsafe extern "C" fn(arg1: *mut regmap) -> ::aya_ebpf::cty::c_int>,
     pub debugfs_init: ::core::option::Option<unsafe extern "C" fn(arg1: *mut regmap)>,
     pub read: ::core::option::Option<
@@ -56099,6 +55924,7 @@ pub struct request {
     pub stats_sectors: ::aya_ebpf::cty::c_ushort,
     pub nr_phys_segments: ::aya_ebpf::cty::c_ushort,
     pub nr_integrity_segments: ::aya_ebpf::cty::c_ushort,
+    pub phys_gap_bit: ::aya_ebpf::cty::c_uchar,
     pub crypt_ctx: *mut bio_crypt_ctx,
     pub crypt_keyslot: *mut blk_crypto_keyslot,
     pub state: mq_rq_state::Type,
@@ -56154,7 +55980,7 @@ pub struct request_queue {
     pub queue_depth: ::aya_ebpf::cty::c_uint,
     pub refs: refcount_t,
     pub nr_hw_queues: ::aya_ebpf::cty::c_uint,
-    pub hctx_table: xarray,
+    pub queue_hw_ctx: *mut *mut blk_mq_hw_ctx,
     pub q_usage_counter: percpu_ref,
     pub io_lock_cls_key: lock_class_key,
     pub io_lockdep_map: lockdep_map,
@@ -56504,7 +56330,7 @@ pub struct ring_buffer_per_cpu {
     pub reader_lock: raw_spinlock_t,
     pub lock: arch_spinlock_t,
     pub lock_key: lock_class_key,
-    pub free_page: *mut buffer_data_page,
+    pub free_page: buffer_data_read_page,
     pub nr_pages: ::aya_ebpf::cty::c_ulong,
     pub current_context: ::aya_ebpf::cty::c_uint,
     pub pages: *mut list_head,
@@ -56538,7 +56364,7 @@ pub struct ring_buffer_per_cpu {
     pub mapped: ::aya_ebpf::cty::c_uint,
     pub user_mapped: ::aya_ebpf::cty::c_uint,
     pub mapping_lock: mutex,
-    pub subbuf_ids: *mut ::aya_ebpf::cty::c_ulong,
+    pub subbuf_ids: *mut *mut buffer_page,
     pub meta_page: *mut trace_buffer_meta,
     pub ring_meta: *mut ring_buffer_cpu_meta,
     pub nr_pages_to_update: ::aya_ebpf::cty::c_long,
@@ -57682,7 +57508,6 @@ pub struct scx_rq {
     pub local_dsq: scx_dispatch_q,
     pub runnable_list: list_head,
     pub ddsp_deferred_locals: list_head,
-    pub ops_qseq: ::aya_ebpf::cty::c_ulong,
     pub extra_enq_flags: u64_,
     pub nr_running: u32_,
     pub cpuperf_target: u32_,
@@ -58120,7 +57945,7 @@ pub struct rq {
     pub clock_update_flags: ::aya_ebpf::cty::c_uint,
     pub clock: u64_,
     pub _bitfield_align_4: [u8; 0],
-    pub _bitfield_4: __BindgenBitfieldUnit<[u8; 48usize]>,
+    pub _bitfield_4: __BindgenBitfieldUnit<[u8; 56usize]>,
     pub clock_task: u64_,
     pub clock_pelt: u64_,
     pub lost_idle_time: ::aya_ebpf::cty::c_ulong,
@@ -58185,9 +58010,10 @@ pub struct rq {
     pub core_forceidle_seq: ::aya_ebpf::cty::c_uint,
     pub core_forceidle_occupation: ::aya_ebpf::cty::c_uint,
     pub core_forceidle_start: u64_,
+    pub core_pick_in_flight: ::aya_ebpf::cty::c_uint,
     pub scratch_mask: cpumask_var_t,
     pub _bitfield_align_6: [u8; 0],
-    pub _bitfield_6: __BindgenBitfieldUnit<[u8; 16usize]>,
+    pub _bitfield_6: __BindgenBitfieldUnit<[u8; 8usize]>,
     pub cfsb_csd: call_single_data_t,
     pub cfsb_csd_list: list_head,
     pub _bitfield_align_7: [u8; 0],
@@ -58221,8 +58047,8 @@ impl rq {
         __bindgen_bitfield_unit
     }
     #[inline]
-    pub fn new_bitfield_6() -> __BindgenBitfieldUnit<[u8; 16usize]> {
-        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 16usize]> = Default::default();
+    pub fn new_bitfield_6() -> __BindgenBitfieldUnit<[u8; 8usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 8usize]> = Default::default();
         __bindgen_bitfield_unit
     }
     #[inline]
@@ -58484,11 +58310,7 @@ pub struct sched_class {
         unsafe extern "C" fn(arg1: *mut rq, arg2: *mut task_struct, arg3: ::aya_ebpf::cty::c_int),
     >,
     pub balance: ::core::option::Option<
-        unsafe extern "C" fn(
-            arg1: *mut rq,
-            arg2: *mut task_struct,
-            arg3: *mut rq_flags,
-        ) -> ::aya_ebpf::cty::c_int,
+        unsafe extern "C" fn(arg1: *mut rq, arg2: *mut rq_flags) -> ::aya_ebpf::cty::c_int,
     >,
     pub pick_task: ::core::option::Option<unsafe extern "C" fn(arg1: *mut rq) -> *mut task_struct>,
     pub pick_next_task: ::core::option::Option<
@@ -58525,9 +58347,11 @@ pub struct sched_class {
     >,
     pub task_fork: ::core::option::Option<unsafe extern "C" fn(arg1: *mut task_struct)>,
     pub task_dead: ::core::option::Option<unsafe extern "C" fn(arg1: *mut task_struct)>,
-    pub switching_to:
+    pub switching_from:
         ::core::option::Option<unsafe extern "C" fn(arg1: *mut rq, arg2: *mut task_struct)>,
     pub switched_from:
+        ::core::option::Option<unsafe extern "C" fn(arg1: *mut rq, arg2: *mut task_struct)>,
+    pub switching_to:
         ::core::option::Option<unsafe extern "C" fn(arg1: *mut rq, arg2: *mut task_struct)>,
     pub switched_to:
         ::core::option::Option<unsafe extern "C" fn(arg1: *mut rq, arg2: *mut task_struct)>,
@@ -58615,7 +58439,7 @@ pub struct sched_domain_shared {
     pub nr_idle_scan: ::aya_ebpf::cty::c_int,
 }
 #[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Debug, Copy, Clone)]
 pub struct sched_entity {
     pub load: load_weight,
     pub run_node: rb_node,
@@ -58632,7 +58456,8 @@ pub struct sched_entity {
     pub sum_exec_runtime: u64_,
     pub prev_sum_exec_runtime: u64_,
     pub vruntime: u64_,
-    pub __bindgen_anon_1: sched_entity__bindgen_ty_1,
+    pub vlag: s64,
+    pub vprot: u64_,
     pub slice: u64_,
     pub nr_migrations: u64_,
     pub depth: ::aya_ebpf::cty::c_int,
@@ -58640,13 +58465,9 @@ pub struct sched_entity {
     pub cfs_rq: *mut cfs_rq,
     pub my_q: *mut cfs_rq,
     pub runnable_weight: ::aya_ebpf::cty::c_ulong,
+    pub _bitfield_align_1: [u8; 0],
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 56usize]>,
     pub avg: sched_avg,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union sched_entity__bindgen_ty_1 {
-    pub vlag: s64,
-    pub vprot: u64_,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -58704,6 +58525,7 @@ pub struct sched_ext_entity {
     pub holding_cpu: s32,
     pub selected_cpu: s32,
     pub kf_mask: u32_,
+    pub ops_qseq: u32_,
     pub kf_tasks: [*mut task_struct; 2usize],
     pub ops_state: atomic_long_t,
     pub runnable_node: list_head,
@@ -58753,16 +58575,27 @@ pub struct sched_rt_entity {
     pub back: *mut sched_rt_entity,
 }
 #[repr(C)]
-#[derive(Debug, Copy, Clone)]
+#[derive(Copy, Clone)]
 pub struct scsi_sense_hdr {
     pub response_code: u8_,
     pub sense_key: u8_,
-    pub asc: u8_,
-    pub ascq: u8_,
+    pub __bindgen_anon_1: scsi_sense_hdr__bindgen_ty_1,
     pub byte4: u8_,
     pub byte5: u8_,
     pub byte6: u8_,
     pub additional_length: u8_,
+}
+#[repr(C)]
+#[derive(Copy, Clone)]
+pub union scsi_sense_hdr__bindgen_ty_1 {
+    pub __bindgen_anon_1: scsi_sense_hdr__bindgen_ty_1__bindgen_ty_1,
+    pub sense_code: u16_,
+}
+#[repr(C)]
+#[derive(Debug, Copy, Clone)]
+pub struct scsi_sense_hdr__bindgen_ty_1__bindgen_ty_1 {
+    pub ascq: u8_,
+    pub asc: u8_,
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -63066,6 +62899,7 @@ pub struct svc_serv {
     pub sv_max_payload: ::aya_ebpf::cty::c_uint,
     pub sv_max_mesg: ::aya_ebpf::cty::c_uint,
     pub sv_xdrsize: ::aya_ebpf::cty::c_uint,
+    pub sv_rpcb_failures: atomic_t,
     pub sv_permsocks: list_head,
     pub sv_tempsocks: list_head,
     pub sv_tmpcnt: ::aya_ebpf::cty::c_int,
@@ -63731,7 +63565,7 @@ pub struct task_struct {
     pub uclamp_req: [uclamp_se; 2usize],
     pub uclamp: [uclamp_se; 2usize],
     pub _bitfield_align_1: [u8; 0],
-    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 24usize]>,
+    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 16usize]>,
     pub stats: sched_statistics,
     pub preempt_notifiers: hlist_head,
     pub btrace_seq: ::aya_ebpf::cty::c_uint,
@@ -63959,8 +63793,8 @@ pub struct task_struct {
 }
 impl task_struct {
     #[inline]
-    pub fn new_bitfield_1() -> __BindgenBitfieldUnit<[u8; 24usize]> {
-        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 24usize]> = Default::default();
+    pub fn new_bitfield_1() -> __BindgenBitfieldUnit<[u8; 16usize]> {
+        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 16usize]> = Default::default();
         __bindgen_bitfield_unit
     }
     #[inline]
@@ -65841,7 +65675,6 @@ pub struct trace_array_cpu {
 #[derive(Copy, Clone)]
 pub struct trace_buffer {
     pub flags: ::aya_ebpf::cty::c_uint,
-    pub cpus: ::aya_ebpf::cty::c_int,
     pub record_disabled: atomic_t,
     pub resizing: atomic_t,
     pub cpumask: cpumask_var_t,
@@ -65856,7 +65689,6 @@ pub struct trace_buffer {
     pub range_addr_end: ::aya_ebpf::cty::c_ulong,
     pub flush_nb: notifier_block,
     pub meta: *mut ring_buffer_meta,
-    pub subbuf_size: ::aya_ebpf::cty::c_uint,
     pub subbuf_order: ::aya_ebpf::cty::c_uint,
     pub max_data_size: ::aya_ebpf::cty::c_uint,
 }
@@ -66055,6 +65887,7 @@ pub struct trace_option_dentry {
 pub struct trace_options {
     pub tracer: *mut tracer,
     pub topts: *mut trace_option_dentry,
+    pub nr_topts: ::aya_ebpf::cty::c_int,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -66516,6 +66349,7 @@ pub struct tty_struct {
     pub fasync: *mut fasync_struct,
     pub write_wait: wait_queue_head_t,
     pub read_wait: wait_queue_head_t,
+    pub break_wait: wait_queue_head_t,
     pub hangup_work: work_struct,
     pub disc_data: *mut ::aya_ebpf::cty::c_void,
     pub driver_data: *mut ::aya_ebpf::cty::c_void,
@@ -66672,6 +66506,7 @@ pub struct unicode_map {
     pub version: ::aya_ebpf::cty::c_uint,
     pub ntab: [*const utf8data; 2usize],
     pub tables: *const utf8data_table,
+    pub rcu: callback_head,
 }
 #[repr(C)]
 #[derive(Debug)]
@@ -66802,6 +66637,7 @@ pub struct user_struct {
     pub uidhash_node: hlist_node,
     pub uid: kuid_t,
     pub locked_vm: atomic_long_t,
+    pub perf_mlock: atomic_long_t,
     pub nr_watches: atomic_t,
     pub ratelimit: ratelimit_state,
 }
@@ -66868,7 +66704,7 @@ pub struct vdso_image {
 pub struct vlan_group {
     pub nr_vlan_devs: ::aya_ebpf::cty::c_uint,
     pub hlist: hlist_node,
-    pub vlan_devices_arrays: [*mut *mut net_device; 16usize],
+    pub vlan_devices_arrays: [[*mut *mut net_device; 8usize]; 2usize],
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
@@ -67136,9 +66972,9 @@ impl wakeup_source {
     }
 }
 #[repr(C)]
-#[derive(Copy, Clone)]
+#[derive(Debug, Copy, Clone)]
 pub struct watch {
-    pub __bindgen_anon_1: watch__bindgen_ty_1,
+    pub rcu: callback_head,
     pub queue: *mut watch_queue,
     pub queue_node: hlist_node,
     pub watch_list: *mut watch_list,
@@ -67147,11 +66983,6 @@ pub struct watch {
     pub private: *mut ::aya_ebpf::cty::c_void,
     pub id: u64_,
     pub usage: kref,
-}
-#[repr(C)]
-#[derive(Copy, Clone)]
-pub union watch__bindgen_ty_1 {
-    pub rcu: callback_head,
     pub info_id: u32_,
 }
 #[repr(C)]
@@ -67550,7 +67381,7 @@ pub struct wireless_dev {
     pub connect_keys: *mut cfg80211_cached_keys,
     pub conn_bss_type: ieee80211_bss_type::Type,
     pub conn_owner_nlportid: u32_,
-    pub disconnect_wk: work_struct,
+    pub disconnect_wk: wiphy_work,
     pub disconnect_bssid: [u8_; 6usize],
     pub event_list: list_head,
     pub event_lock: spinlock_t,
@@ -67566,7 +67397,7 @@ pub struct wireless_dev {
     pub cqm_config: *mut cfg80211_cqm_config,
     pub pmsr_list: list_head,
     pub pmsr_lock: spinlock_t,
-    pub pmsr_free_wk: work_struct,
+    pub pmsr_free_wk: wiphy_work,
     pub unprot_beacon_reported: ::aya_ebpf::cty::c_ulong,
     pub u: wireless_dev__bindgen_ty_2,
     pub links: [wireless_dev__bindgen_ty_3; 15usize],
@@ -67641,6 +67472,9 @@ pub struct wireless_dev__bindgen_ty_2__bindgen_ty_5 {
 #[derive(Debug, Copy, Clone)]
 pub struct wireless_dev__bindgen_ty_2__bindgen_ty_6 {
     pub cluster_id: [u8_; 6usize],
+    pub n_channels: u8_,
+    pub chandefs: *mut cfg80211_chan_def,
+    pub sched_update_pending: bool_,
 }
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -69087,6 +68921,9 @@ pub struct xsk_buff_pool {
     pub chunk_size: u32_,
     pub chunk_shift: u32_,
     pub frame_len: u32_,
+    pub tx_descs_nentries: u32_,
+    pub reclaim_descs: u32_,
+    pub tx_zc_pending_descs: u32_,
     pub xdp_zc_max_segs: u32_,
     pub tx_metadata_len: u8_,
     pub cached_need_wakeup: u8_,
@@ -69094,17 +68931,9 @@ pub struct xsk_buff_pool {
     pub unaligned: bool_,
     pub tx_sw_csum: bool_,
     pub addrs: *mut ::aya_ebpf::cty::c_void,
-    pub cq_lock: spinlock_t,
+    pub cq_prod_lock: spinlock_t,
+    pub cq_cached_prod_lock: spinlock_t,
     pub free_heads: __IncompleteArrayField<*mut xdp_buff_xsk>,
-    pub _bitfield_align_1: [u8; 0],
-    pub _bitfield_1: __BindgenBitfieldUnit<[u8; 16usize]>,
-}
-impl xsk_buff_pool {
-    #[inline]
-    pub fn new_bitfield_1() -> __BindgenBitfieldUnit<[u8; 16usize]> {
-        let mut __bindgen_bitfield_unit: __BindgenBitfieldUnit<[u8; 16usize]> = Default::default();
-        __bindgen_bitfield_unit
-    }
 }
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]

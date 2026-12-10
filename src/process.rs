@@ -55,8 +55,15 @@ impl Display for ProcessExitEvent {
 }
 
 impl ProcessExitEvent {
+    /// Exit status for normal termination.
     pub fn status(&self) -> u8 {
-        ((self.exit_code << 8) & 0xff) as u8
+        ((self.exit_code >> 8) & 0xff) as u8
+    }
+
+    /// Terminating signal, if the raw wait status encodes one.
+    pub fn signal(&self) -> Option<u8> {
+        let signal = (self.exit_code & 0x7f) as u8;
+        (signal != 0 && signal != 0x7f).then_some(signal)
     }
 }
 
@@ -104,6 +111,12 @@ impl Display for ProcessForkEvent {
 )]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ProcessEvent {
+    ExecFailure(ProcessExecFailureEvent),
+    Namespace(ProcessNamespaceEvent),
+    Signal(ProcessSignalEvent),
+    Credential(ProcessCredentialEvent),
+    CommChange(ProcessCommChangeEvent),
+    Cgroup(ProcessCgroupEvent),
     Start(ProcessStartEvent),
     Fork(ProcessForkEvent),
     Exit(ProcessExitEvent),
@@ -113,6 +126,12 @@ impl Display for ProcessEvent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Start(e) => e.fmt(f),
+            Self::ExecFailure(e) => e.fmt(f),
+            Self::Namespace(e) => e.fmt(f),
+            Self::Signal(e) => e.fmt(f),
+            Self::Credential(e) => e.fmt(f),
+            Self::CommChange(e) => e.fmt(f),
+            Self::Cgroup(e) => e.fmt(f),
             Self::Fork(e) => e.fmt(f),
             Self::Exit(e) => e.fmt(f),
         }
@@ -127,6 +146,12 @@ impl ProcessEvent {
     pub fn header(&self) -> &EventHeader {
         match self {
             Self::Start(e) => &e.header,
+            Self::ExecFailure(e) => &e.header,
+            Self::Namespace(e) => &e.header,
+            Self::Signal(e) => &e.header,
+            Self::Credential(e) => &e.header,
+            Self::CommChange(e) => &e.header,
+            Self::Cgroup(e) => &e.header,
             Self::Fork(e) => &e.parent,
             Self::Exit(e) => &e.header,
         }
@@ -198,14 +223,31 @@ impl Stream for PollProcess {
     derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
 )]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct ProcessMask(u8);
+pub struct ProcessMask(u16);
 
 impl ProcessMask {
     pub const START: Self = Self(1 << 0);
     pub const FORK: Self = Self(1 << 1);
     pub const EXIT: Self = Self(1 << 2);
 
-    pub const ALL: Self = Self(Self::START.0 | Self::FORK.0 | Self::EXIT.0);
+    pub const EXEC_FAILURE: Self = Self(1 << 3);
+    pub const NAMESPACE: Self = Self(1 << 4);
+    pub const SIGNAL: Self = Self(1 << 5);
+    pub const CREDENTIAL: Self = Self(1 << 6);
+    pub const COMM_CHANGE: Self = Self(1 << 7);
+    pub const CGROUP: Self = Self(1 << 8);
+
+    pub const ALL: Self = Self(
+        Self::START.0
+            | Self::FORK.0
+            | Self::EXIT.0
+            | Self::EXEC_FAILURE.0
+            | Self::NAMESPACE.0
+            | Self::SIGNAL.0
+            | Self::CREDENTIAL.0
+            | Self::COMM_CHANGE.0
+            | Self::CGROUP.0,
+    );
 
     pub fn contains(&self, other: &Self) -> bool {
         self.0 & other.0 == other.0
@@ -315,6 +357,36 @@ impl Default for ProcessFilter {
 }
 
 impl ProcessFilter {
+    pub const EXEC_FAILURE: Self = Self {
+        mask: ProcessMask::EXEC_FAILURE,
+        filter: FilterKey::None,
+    };
+
+    pub const NAMESPACE: Self = Self {
+        mask: ProcessMask::NAMESPACE,
+        filter: FilterKey::None,
+    };
+
+    pub const SIGNAL: Self = Self {
+        mask: ProcessMask::SIGNAL,
+        filter: FilterKey::None,
+    };
+
+    pub const CREDENTIAL: Self = Self {
+        mask: ProcessMask::CREDENTIAL,
+        filter: FilterKey::None,
+    };
+
+    pub const COMM_CHANGE: Self = Self {
+        mask: ProcessMask::COMM_CHANGE,
+        filter: FilterKey::None,
+    };
+
+    pub const CGROUP: Self = Self {
+        mask: ProcessMask::CGROUP,
+        filter: FilterKey::None,
+    };
+
     /// Subscribes to process start events.
     pub const START: Self = Self {
         mask: ProcessMask::START,
@@ -338,4 +410,144 @@ impl ProcessFilter {
         mask: ProcessMask::ALL,
         filter: FilterKey::None,
     };
+}
+
+/// Completion of `execve`; retval is the raw syscall result.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ProcessExecFailureEvent {
+    pub header: EventHeader,
+    pub retval: i64,
+}
+
+impl Display for ProcessExecFailureEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} EXEC_FAILURE retval={}",
+            self.header, self.retval,
+        )
+    }
+}
+
+/// Completion of `unshare`; retval is the raw syscall result.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ProcessNamespaceEvent {
+    pub header: EventHeader,
+    pub flags: u64,
+    pub retval: i64,
+}
+
+impl Display for ProcessNamespaceEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} NAMESPACE flags={} retval={}",
+            self.header, self.flags, self.retval,
+        )
+    }
+}
+
+/// Signal generation, not delivery.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ProcessSignalEvent {
+    pub header: EventHeader,
+    pub target_pid: i32,
+    pub signal: i32,
+    pub result: i32,
+}
+
+impl Display for ProcessSignalEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} SIGNAL target_pid={} signal={} result={}",
+            self.header, self.target_pid, self.signal, self.result,
+        )
+    }
+}
+
+/// Credentials installed by commit_creds; IDs are kernel IDs.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ProcessCredentialEvent {
+    pub header: EventHeader,
+    pub uid: u32,
+    pub gid: u32,
+    pub euid: u32,
+    pub egid: u32,
+}
+
+impl Display for ProcessCredentialEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} CREDENTIAL uid={} gid={} euid={} egid={}",
+            self.header, self.uid, self.gid, self.euid, self.egid,
+        )
+    }
+}
+
+/// Task name after a rename.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ProcessCommChangeEvent {
+    pub header: EventHeader,
+    pub target_pid: u32,
+    pub comm: String,
+}
+
+impl Display for ProcessCommChangeEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} COMM_CHANGE target_pid={} comm={}",
+            self.header, self.target_pid, self.comm,
+        )
+    }
+}
+
+/// Cgroup attach tracepoint; header identifies the executing task.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ProcessCgroupEvent {
+    pub header: EventHeader,
+    pub target_pid: i32,
+    pub destination_id: u64,
+}
+
+impl Display for ProcessCgroupEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} CGROUP target_pid={} destination_id={}",
+            self.header, self.target_pid, self.destination_id,
+        )
+    }
 }

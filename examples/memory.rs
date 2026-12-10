@@ -1,4 +1,4 @@
-use bpfx::{Bpfx, MemoryEvent, memory::MemoryFilter};
+use bpfx::{Bpfx, memory::MemoryFilter};
 use futures::StreamExt;
 
 #[tokio::main]
@@ -16,17 +16,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             continue;
         }
 
-        match &event {
-            MemoryEvent::MemoryMap(mmap) => {
-                println!("{mmap}");
-            }
-
-            MemoryEvent::MemoryUnMap(unmap) => {
-                println!("{unmap}");
-            }
-
-            _ => {}
-        }
+        println!("{event}");
     }
 
     Ok(())

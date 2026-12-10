@@ -1,4 +1,4 @@
-use bpfx::{Bpfx, ProcessEvent, process::ProcessFilter};
+use bpfx::{Bpfx, process::ProcessFilter};
 use futures::StreamExt;
 
 #[tokio::main]
@@ -12,12 +12,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Watching process activity (Ctrl+C to exit)...");
 
     while let Some(event) = events.next().await {
-        match event {
-            ProcessEvent::Start(s) => println!("{s}"),
-            ProcessEvent::Exit(s) => println!("{s}"),
-            ProcessEvent::Fork(s) => println!("{s}"),
-            _ => {}
-        }
+        println!("{event}");
     }
 
     Ok(())

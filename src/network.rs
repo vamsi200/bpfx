@@ -157,6 +157,9 @@ impl NetworkMask {
     pub const RECEIVE: Self = Self(1 << 6);
     pub const TCP_RETRANSMIT: Self = Self(1 << 7);
     pub const TCP_STATE_CHANGE: Self = Self(1 << 8);
+    pub const SOCKET_ERROR: Self = Self(1 << 11);
+    pub const SOCKET_SHUTDOWN: Self = Self(1 << 10);
+    pub const TCP_RESET: Self = Self(1 << 9);
 
     pub const ALL: Self = Self(
         Self::CONNECT.0
@@ -167,7 +170,10 @@ impl NetworkMask {
             | Self::SEND.0
             | Self::RECEIVE.0
             | Self::TCP_RETRANSMIT.0
-            | Self::TCP_STATE_CHANGE.0,
+            | Self::TCP_STATE_CHANGE.0
+            | Self::TCP_RESET.0
+            | Self::SOCKET_SHUTDOWN.0
+            | Self::SOCKET_ERROR.0,
     );
 
     pub fn contains(&self, other: &Self) -> bool {
@@ -452,6 +458,9 @@ pub enum NetworkEvent {
     Receive(ReceiveEvent),
     TcpRetransmit(TcpRetransmitEvent),
     TcpStateChange(TcpStateChangeEvent),
+    SocketError(SocketErrorEvent),
+    SocketShutdown(SocketShutdownEvent),
+    TcpReset(TcpResetEvent),
 }
 
 impl Display for NetworkEvent {
@@ -466,6 +475,9 @@ impl Display for NetworkEvent {
             Self::Receive(e) => e.fmt(f),
             Self::TcpRetransmit(e) => e.fmt(f),
             Self::TcpStateChange(e) => e.fmt(f),
+            Self::SocketError(e) => e.fmt(f),
+            Self::SocketShutdown(e) => e.fmt(f),
+            Self::TcpReset(e) => e.fmt(f),
         }
     }
 }
@@ -498,6 +510,9 @@ impl NetworkEvent {
             Self::Receive(e) => &e.protocol,
             Self::TcpRetransmit(e) => &e.protocol,
             Self::TcpStateChange(e) => &e.protocol,
+            Self::SocketError(e) => &e.protocol,
+            Self::SocketShutdown(e) => &e.protocol,
+            Self::TcpReset(e) => &e.protocol,
         }
     }
 
@@ -525,6 +540,9 @@ impl NetworkEvent {
             Self::Send(e) => &e.header,
             Self::Receive(e) => &e.header,
             Self::TcpStateChange(e) => &e.header,
+            Self::SocketError(e) => &e.header,
+            Self::SocketShutdown(e) => &e.header,
+            Self::TcpReset(e) => &e.header,
             Self::TcpRetransmit(e) => &e.header,
         }
     }
@@ -542,6 +560,9 @@ impl NetworkEvent {
             Self::Receive(e) => &e.endpoints,
             Self::TcpRetransmit(e) => &e.endpoints,
             Self::TcpStateChange(e) => &e.endpoints,
+            Self::SocketError(e) => &e.endpoints,
+            Self::SocketShutdown(e) => &e.endpoints,
+            Self::TcpReset(e) => &e.endpoints,
         }
     }
 }
@@ -568,6 +589,7 @@ pub struct SendEvent {
     pub header: EventHeader,
     pub protocol: Protocol,
     pub endpoints: SocketEndpoints,
+    pub duration_ns: Option<u64>,
     pub requested_len: u64,
     pub retval: i32,
 }
@@ -592,6 +614,7 @@ pub struct ReceiveEvent {
     pub header: EventHeader,
     pub protocol: Protocol,
     pub endpoints: SocketEndpoints,
+    pub duration_ns: Option<u64>,
     pub requested_len: u64,
     pub flags: i32,
     pub retval: i32,
@@ -651,5 +674,57 @@ impl Display for TcpStateChangeEvent {
             "{} {} TCP_STATE_CHANGE {} old_state={} new_state={}",
             self.header, self.protocol, self.endpoints, self.old_state, self.new_state,
         )
+    }
+}
+
+/// TCP reset observed for an existing socket. Sent resets without a socket are omitted.
+#[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "archive", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct TcpResetEvent {
+    pub header: EventHeader,
+    pub protocol: Protocol,
+    pub endpoints: SocketEndpoints,
+    pub sent: bool,
+}
+
+impl Display for TcpResetEvent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {} TCP_RESET {} sent={}", self.header, self.protocol, self.endpoints, self.sent)
+    }
+}
+
+/// Completion of inet_shutdown.
+#[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "archive", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct SocketShutdownEvent {
+    pub header: EventHeader,
+    pub protocol: Protocol,
+    pub endpoints: SocketEndpoints,
+    pub how: i32,
+    pub retval: i32,
+}
+
+impl Display for SocketShutdownEvent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {} SOCKET_SHUTDOWN {} how={} retval={}", self.header, self.protocol, self.endpoints, self.how, self.retval)
+    }
+}
+
+/// TCP socket error notification; error is the kernel socket error.
+#[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "archive", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct SocketErrorEvent {
+    pub header: EventHeader,
+    pub protocol: Protocol,
+    pub endpoints: SocketEndpoints,
+    pub error: i32,
+}
+
+impl Display for SocketErrorEvent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {} SOCKET_ERROR {} error={}", self.header, self.protocol, self.endpoints, self.error)
     }
 }

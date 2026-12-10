@@ -180,3 +180,24 @@ mod bpfx_probe_checks {
         }
     }
 }
+
+#[cfg(test)]
+mod event_mask_checks {
+    use crate::{FileMask, MemoryMask, NetworkMask, ProcessMask};
+
+    #[test]
+    fn all_masks_include_new_events() {
+        assert!(FileMask::ALL.contains(&(FileMask::FILE_SETXATTR | FileMask::FILE_REMOVEXATTR)));
+        assert!(NetworkMask::ALL.contains(&(NetworkMask::TCP_RESET | NetworkMask::SOCKET_SHUTDOWN | NetworkMask::SOCKET_ERROR)));
+        assert!(MemoryMask::ALL.contains(MemoryMask::PROTECT | MemoryMask::REMAP | MemoryMask::BRK | MemoryMask::OOM_KILL | MemoryMask::PAGE_FAULT | MemoryMask::RECLAIM | MemoryMask::SWAP));
+        assert!(ProcessMask::ALL.contains(&(ProcessMask::EXEC_FAILURE | ProcessMask::NAMESPACE | ProcessMask::SIGNAL | ProcessMask::CREDENTIAL | ProcessMask::COMM_CHANGE | ProcessMask::CGROUP)));
+    }
+
+    #[test]
+    fn event_discriminants_roundtrip() {
+        use bpfx_common::raw::EventType;
+        for value in 1..=48u8 {
+            assert_eq!(EventType::try_from(value).unwrap() as u8, value);
+        }
+    }
+}

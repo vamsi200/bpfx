@@ -363,6 +363,10 @@ impl FileCloseEvent {
 )]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FileReadEvent {
+    /// Number of bytes requested by the caller.
+    pub requested_bytes: u64,
+    /// Elapsed time in the VFS hook, if the entry was observed.
+    pub duration_ns: Option<u64>,
     pub header: EventHeader,
     pub file_path: String,
     pub file_type: FileType,
@@ -407,6 +411,10 @@ impl Display for FileReadEvent {
 )]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FileWriteEvent {
+    /// Number of bytes requested by the caller.
+    pub requested_bytes: u64,
+    /// Elapsed time in the VFS hook, if the entry was observed.
+    pub duration_ns: Option<u64>,
     pub header: EventHeader,
     pub file_path: String,
     pub file_type: FileType,
@@ -526,6 +534,8 @@ pub enum FileEvent {
     FileChmod(FileChmodEvent),
     FileLink(FileLinkEvent),
     FileSymLink(FileSymlinkEvent),
+    FileRemovexattr(FileRemovexattrEvent),
+    FileSetxattr(FileSetxattrEvent),
 }
 
 //TODO: Update this entire thing accordingly later.
@@ -580,6 +590,8 @@ pub enum FileEventKey {
     FileLink { retval: i32 },
 
     FileSymLink { retval: i32 },
+    FileRemovexattr { inode: u64, name: String, retval: i32 },
+    FileSetxattr { inode: u64, name: String, retval: i32 },
 }
 
 impl FileEvent {
@@ -650,6 +662,8 @@ impl FileEvent {
             FileEvent::FileLink(e) => FileEventKey::FileLink { retval: e.retval },
 
             FileEvent::FileSymLink(e) => FileEventKey::FileSymLink { retval: e.retval },
+            FileEvent::FileRemovexattr(e) => FileEventKey::FileRemovexattr { inode: e.inode, name: e.name.clone(), retval: e.retval },
+            FileEvent::FileSetxattr(e) => FileEventKey::FileSetxattr { inode: e.inode, name: e.name.clone(), retval: e.retval },
         }
     }
 
@@ -674,6 +688,8 @@ impl FileEvent {
             FileEvent::FileChmod(_) => FileMask::FILE_CHMOD,
             FileEvent::FileLink(_) => FileMask::FILE_LINK,
             FileEvent::FileSymLink(_) => FileMask::FILE_SYMLINK,
+            FileEvent::FileRemovexattr(_) => FileMask::FILE_REMOVEXATTR,
+            FileEvent::FileSetxattr(_) => FileMask::FILE_SETXATTR,
         }
     }
 
@@ -698,6 +714,8 @@ impl FileEvent {
             Self::FileChmod(e) => &e.header,
             Self::FileLink(e) => &e.header,
             Self::FileSymLink(e) => &e.header,
+            Self::FileRemovexattr(e) => &e.header,
+            Self::FileSetxattr(e) => &e.header,
         }
     }
 
@@ -802,6 +820,8 @@ impl FileEvent {
             Self::FileChmod(e) => e.retval as isize,
             Self::FileLink(e) => e.retval as isize,
             Self::FileSymLink(e) => e.retval as isize,
+            Self::FileRemovexattr(e) => e.retval as isize,
+            Self::FileSetxattr(e) => e.retval as isize,
         }
     }
 
@@ -841,6 +861,8 @@ impl FileEvent {
             Self::FileChmod(e) => Some(e.inode),
             Self::FileLink(_) => None,
             Self::FileSymLink(e) => e.inode,
+            Self::FileRemovexattr(e) => Some(e.inode),
+            Self::FileSetxattr(e) => Some(e.inode),
         }
     }
 }
@@ -887,7 +909,7 @@ impl Stream for PollFile {
 /// let mask = FileMask::OPEN | FileMask::WRITE | FileMask::DELETE;
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct FileMask(u16);
+pub struct FileMask(u32);
 
 impl FileMask {
     pub const CREATE: Self = Self(1 << 0);
@@ -905,6 +927,8 @@ impl FileMask {
     pub const FILE_CHMOD: Self = Self(1 << 12);
     pub const FILE_LINK: Self = Self(1 << 13);
     pub const FILE_SYMLINK: Self = Self(1 << 14);
+    pub const FILE_REMOVEXATTR: Self = Self(1 << 16);
+    pub const FILE_SETXATTR: Self = Self(1 << 15);
 
     pub const ALL: Self = Self(
         Self::CREATE.0
@@ -921,7 +945,9 @@ impl FileMask {
             | Self::FILE_CHOWN.0
             | Self::FILE_CHMOD.0
             | Self::FILE_LINK.0
-            | Self::FILE_SYMLINK.0,
+            | Self::FILE_SYMLINK.0
+            | Self::FILE_SETXATTR.0
+            | Self::FILE_REMOVEXATTR.0,
     );
 
     pub fn contains(&self, other: &Self) -> bool {
@@ -1039,6 +1065,67 @@ impl Subscription for FileFilter {
 }
 
 impl FileFilter {
+    pub const MKDIR: Self = Self {
+        event_type: FileMask::MKDIR,
+        file_mode: FileTypeFilter::ALL,
+        filter: FilterKey::None,
+    };
+
+    pub const RMDIR: Self = Self {
+        event_type: FileMask::RMDIR,
+        file_mode: FileTypeFilter::ALL,
+        filter: FilterKey::None,
+    };
+
+    pub const TRUNCATE: Self = Self {
+        event_type: FileMask::TRUNCATE,
+        file_mode: FileTypeFilter::ALL,
+        filter: FilterKey::None,
+    };
+
+    pub const FILE_SYNC: Self = Self {
+        event_type: FileMask::FILE_SYNC,
+        file_mode: FileTypeFilter::ALL,
+        filter: FilterKey::None,
+    };
+
+    pub const FILE_CHOWN: Self = Self {
+        event_type: FileMask::FILE_CHOWN,
+        file_mode: FileTypeFilter::ALL,
+        filter: FilterKey::None,
+    };
+
+    pub const FILE_CHMOD: Self = Self {
+        event_type: FileMask::FILE_CHMOD,
+        file_mode: FileTypeFilter::ALL,
+        filter: FilterKey::None,
+    };
+
+    pub const FILE_LINK: Self = Self {
+        event_type: FileMask::FILE_LINK,
+        file_mode: FileTypeFilter::ALL,
+        filter: FilterKey::None,
+    };
+
+    pub const FILE_SYMLINK: Self = Self {
+        event_type: FileMask::FILE_SYMLINK,
+        file_mode: FileTypeFilter::ALL,
+        filter: FilterKey::None,
+    };
+
+    pub const FILE_SETXATTR: Self = Self {
+        event_type: FileMask::FILE_SETXATTR,
+        file_mode: FileTypeFilter::ALL,
+        filter: FilterKey::None,
+    };
+
+    pub const FILE_REMOVEXATTR: Self = Self {
+        event_type: FileMask::FILE_REMOVEXATTR,
+        file_mode: FileTypeFilter::ALL,
+        filter: FilterKey::None,
+    };
+
+
     /// Subscribes to file create events.
     ///
     /// No additional file-type or key filtering is applied.
@@ -1400,5 +1487,39 @@ impl Display for FileSymlinkEvent {
             write!(f, " inode={inode}")?;
         }
         write!(f, " retval={}", self.retval)
+    }
+}
+
+/// Completion of `vfs_setxattr`. The mount-aware path is unavailable.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "archive", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct FileSetxattrEvent {
+    pub header: EventHeader,
+    pub inode: u64,
+    pub name: String,
+    pub retval: i32,
+}
+
+impl Display for FileSetxattrEvent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} FILE_SETXATTR inode={} name={} retval={}", self.header, self.inode, self.name, self.retval)
+    }
+}
+
+/// Completion of `vfs_removexattr`. The mount-aware path is unavailable.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "archive", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct FileRemovexattrEvent {
+    pub header: EventHeader,
+    pub inode: u64,
+    pub name: String,
+    pub retval: i32,
+}
+
+impl Display for FileRemovexattrEvent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} FILE_REMOVEXATTR inode={} name={} retval={}", self.header, self.inode, self.name, self.retval)
     }
 }

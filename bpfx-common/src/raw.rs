@@ -65,6 +65,24 @@ pub enum EventType {
     Receive = 28,
     TcpRetransmit = 29,
     TcpStateChange = 30,
+    MemoryProtect = 31,
+    MemoryRemap = 32,
+    MemoryBrk = 33,
+    ProcessExecFailure = 34,
+    ProcessNamespace = 35,
+    OomKill = 36,
+    PageFault = 37,
+    MemoryReclaim = 38,
+    MemorySwap = 39,
+    ProcessSignal = 40,
+    ProcessCredential = 41,
+    ProcessCommChange = 42,
+    ProcessCgroup = 43,
+    TcpReset = 44,
+    SocketShutdown = 45,
+    SocketError = 46,
+    FileSetxattr = 47,
+    FileRemovexattr = 48,
 }
 
 impl TryFrom<u8> for EventType {
@@ -101,6 +119,24 @@ impl TryFrom<u8> for EventType {
             28 => Ok(Self::Receive),
             29 => Ok(Self::TcpRetransmit),
             30 => Ok(Self::TcpStateChange),
+            31 => Ok(Self::MemoryProtect),
+            32 => Ok(Self::MemoryRemap),
+            33 => Ok(Self::MemoryBrk),
+            34 => Ok(Self::ProcessExecFailure),
+            35 => Ok(Self::ProcessNamespace),
+            36 => Ok(Self::OomKill),
+            37 => Ok(Self::PageFault),
+            38 => Ok(Self::MemoryReclaim),
+            39 => Ok(Self::MemorySwap),
+            40 => Ok(Self::ProcessSignal),
+            41 => Ok(Self::ProcessCredential),
+            42 => Ok(Self::ProcessCommChange),
+            43 => Ok(Self::ProcessCgroup),
+            44 => Ok(Self::TcpReset),
+            45 => Ok(Self::SocketShutdown),
+            46 => Ok(Self::SocketError),
+            47 => Ok(Self::FileSetxattr),
+            48 => Ok(Self::FileRemovexattr),
             _ => Err(()),
         }
     }
@@ -178,6 +214,7 @@ pub struct RawSendEvent {
     pub header: RawEventHeader,
     pub protocol: RawProtocol,
     pub endpoints: RawNetworkEndpoints,
+    pub duration_ns: Option<u64>,
     pub requested_len: u64,
     pub retval: i32,
 }
@@ -188,6 +225,7 @@ pub struct RawReceiveEvent {
     pub header: RawEventHeader,
     pub protocol: RawProtocol,
     pub endpoints: RawNetworkEndpoints,
+    pub duration_ns: Option<u64>,
     pub requested_len: u64,
     pub flags: i32,
     pub retval: i32,
@@ -360,6 +398,8 @@ pub struct RawProcessForkEvent {
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct RawFileReadEvent {
+    pub requested_bytes: u64,
+    pub duration_ns: Option<u64>,
     pub header: RawEventHeader,
     pub file_path: [u8; 256],
     pub file_mode: FileModeFilter,
@@ -387,6 +427,8 @@ unsafe impl aya::Pod for FileModeFilter {}
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct RawFileWriteEvent {
+    pub requested_bytes: u64,
+    pub duration_ns: Option<u64>,
     pub header: RawEventHeader,
     pub file_path: [u8; 256],
     pub file_mode: FileModeFilter,
@@ -506,3 +548,161 @@ pub enum FilterOwner {
 
 #[cfg(feature = "user")]
 unsafe impl aya::Pod for FilterKey {}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawMemoryProtectEvent {
+    pub header: RawEventHeader,
+    pub address: u64,
+    pub length: u64,
+    pub protection: u64,
+    pub retval: i64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawMemoryRemapEvent {
+    pub header: RawEventHeader,
+    pub old_address: u64,
+    pub old_length: u64,
+    pub new_length: u64,
+    pub flags: u64,
+    pub new_address: u64,
+    pub retval: i64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawMemoryBrkEvent {
+    pub header: RawEventHeader,
+    pub address: u64,
+    pub retval: i64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawOomKillEvent {
+    pub header: RawEventHeader,
+    pub victim_pid: u32,
+    pub victim_comm: [u8; 16],
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawPageFaultEvent {
+    pub header: RawEventHeader,
+    pub address: u64,
+    pub instruction_pointer: u64,
+    pub error_code: u64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawMemoryReclaimEvent {
+    pub header: RawEventHeader,
+    pub duration_ns: u64,
+    pub reclaimed_pages: u64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawMemorySwapEvent {
+    pub header: RawEventHeader,
+    pub write: bool,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawProcessExecFailureEvent {
+    pub header: RawEventHeader,
+    pub retval: i64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawProcessNamespaceEvent {
+    pub header: RawEventHeader,
+    pub flags: u64,
+    pub retval: i64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawProcessSignalEvent {
+    pub header: RawEventHeader,
+    pub target_pid: i32,
+    pub signal: i32,
+    pub result: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawProcessCredentialEvent {
+    pub header: RawEventHeader,
+    pub uid: u32,
+    pub gid: u32,
+    pub euid: u32,
+    pub egid: u32,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawProcessCommChangeEvent {
+    pub header: RawEventHeader,
+    pub target_pid: u32,
+    pub comm: [u8; 16],
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawProcessCgroupEvent {
+    pub header: RawEventHeader,
+    pub target_pid: i32,
+    pub destination_id: u64,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawTcpResetEvent {
+    pub header: RawEventHeader,
+    pub protocol: RawProtocol,
+    pub endpoints: RawNetworkEndpoints,
+    pub sent: bool,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawSocketShutdownEvent {
+    pub header: RawEventHeader,
+    pub protocol: RawProtocol,
+    pub endpoints: RawNetworkEndpoints,
+    pub how: i32,
+    pub retval: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawSocketErrorEvent {
+    pub header: RawEventHeader,
+    pub protocol: RawProtocol,
+    pub endpoints: RawNetworkEndpoints,
+    pub error: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawFileSetxattrEvent {
+    pub header: RawEventHeader,
+    pub inode: u64,
+    pub name: [u8; 256],
+    pub retval: i32,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct RawFileRemovexattrEvent {
+    pub header: RawEventHeader,
+    pub inode: u64,
+    pub name: [u8; 256],
+    pub retval: i32,
+}

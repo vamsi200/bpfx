@@ -109,6 +109,13 @@ impl Stream for PollMem {
 )]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum MemoryEvent {
+    MemoryProtect(MemoryProtectEvent),
+    MemoryRemap(MemoryRemapEvent),
+    MemoryBrk(MemoryBrkEvent),
+    OomKill(OomKillEvent),
+    PageFault(PageFaultEvent),
+    MemoryReclaim(MemoryReclaimEvent),
+    MemorySwap(MemorySwapEvent),
     MemoryMap(MemoryMapEvent),
     MemoryUnMap(MemoryUnmapEvent),
 }
@@ -117,6 +124,13 @@ impl Display for MemoryEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::MemoryMap(e) => e.fmt(f),
+            Self::MemoryProtect(e) => e.fmt(f),
+            Self::MemoryRemap(e) => e.fmt(f),
+            Self::MemoryBrk(e) => e.fmt(f),
+            Self::OomKill(e) => e.fmt(f),
+            Self::PageFault(e) => e.fmt(f),
+            Self::MemoryReclaim(e) => e.fmt(f),
+            Self::MemorySwap(e) => e.fmt(f),
             Self::MemoryUnMap(e) => e.fmt(f),
         }
     }
@@ -127,6 +141,13 @@ impl MemoryEvent {
     pub fn header(&self) -> &EventHeader {
         match self {
             Self::MemoryMap(e) => &e.header,
+            Self::MemoryProtect(e) => &e.header,
+            Self::MemoryRemap(e) => &e.header,
+            Self::MemoryBrk(e) => &e.header,
+            Self::OomKill(e) => &e.header,
+            Self::PageFault(e) => &e.header,
+            Self::MemoryReclaim(e) => &e.header,
+            Self::MemorySwap(e) => &e.header,
             Self::MemoryUnMap(e) => &e.header,
         }
     }
@@ -171,13 +192,31 @@ impl MemoryEvent {
     derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
 )]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-pub struct MemoryMask(u8);
+pub struct MemoryMask(u16);
 
 impl MemoryMask {
     pub const MMAP: Self = Self(1 << 0);
     pub const UNMAP: Self = Self(1 << 1);
 
-    pub const ALL: Self = Self(Self::MMAP.0 | Self::UNMAP.0);
+    pub const PROTECT: Self = Self(1 << 2);
+    pub const REMAP: Self = Self(1 << 3);
+    pub const BRK: Self = Self(1 << 4);
+    pub const OOM_KILL: Self = Self(1 << 5);
+    pub const PAGE_FAULT: Self = Self(1 << 6);
+    pub const RECLAIM: Self = Self(1 << 7);
+    pub const SWAP: Self = Self(1 << 8);
+
+    pub const ALL: Self = Self(
+        Self::MMAP.0
+            | Self::UNMAP.0
+            | Self::PROTECT.0
+            | Self::REMAP.0
+            | Self::BRK.0
+            | Self::OOM_KILL.0
+            | Self::PAGE_FAULT.0
+            | Self::RECLAIM.0
+            | Self::SWAP.0,
+    );
 
     pub fn contains(&self, other: Self) -> bool {
         self.0 & other.0 == other.0
@@ -266,6 +305,41 @@ impl Default for MemoryFilter {
 }
 
 impl MemoryFilter {
+    pub const PROTECT: Self = Self {
+        mask: MemoryMask::PROTECT,
+        filter: FilterKey::None,
+    };
+
+    pub const REMAP: Self = Self {
+        mask: MemoryMask::REMAP,
+        filter: FilterKey::None,
+    };
+
+    pub const BRK: Self = Self {
+        mask: MemoryMask::BRK,
+        filter: FilterKey::None,
+    };
+
+    pub const OOM_KILL: Self = Self {
+        mask: MemoryMask::OOM_KILL,
+        filter: FilterKey::None,
+    };
+
+    pub const PAGE_FAULT: Self = Self {
+        mask: MemoryMask::PAGE_FAULT,
+        filter: FilterKey::None,
+    };
+
+    pub const RECLAIM: Self = Self {
+        mask: MemoryMask::RECLAIM,
+        filter: FilterKey::None,
+    };
+
+    pub const SWAP: Self = Self {
+        mask: MemoryMask::SWAP,
+        filter: FilterKey::None,
+    };
+
     /// Subscribes to all supported memory events.
     ///
     /// No additional process or key filtering is applied.
@@ -300,5 +374,172 @@ impl BitOr for MemoryFilter {
             mask: self.mask | rhs.mask,
             filter: self.filter,
         }
+    }
+}
+
+/// Completion of `mprotect`; retval is the raw syscall result.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct MemoryProtectEvent {
+    pub header: EventHeader,
+    pub address: u64,
+    pub length: u64,
+    pub protection: u64,
+    pub retval: i64,
+}
+
+impl Display for MemoryProtectEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} PROTECT address={} length={} protection={} retval={}",
+            self.header, self.address, self.length, self.protection, self.retval,
+        )
+    }
+}
+
+/// Completion of `mremap`; retval is the raw syscall result.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct MemoryRemapEvent {
+    pub header: EventHeader,
+    pub old_address: u64,
+    pub old_length: u64,
+    pub new_length: u64,
+    pub flags: u64,
+    pub new_address: u64,
+    pub retval: i64,
+}
+
+impl Display for MemoryRemapEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} REMAP old_address={} old_length={} new_length={} flags={} new_address={} retval={}",
+            self.header, self.old_address, self.old_length, self.new_length, self.flags, self.new_address, self.retval,
+        )
+    }
+}
+
+/// Completion of `brk`; retval is the raw syscall result.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct MemoryBrkEvent {
+    pub header: EventHeader,
+    pub address: u64,
+    pub retval: i64,
+}
+
+impl Display for MemoryBrkEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} BRK address={} retval={}",
+            self.header, self.address, self.retval,
+        )
+    }
+}
+
+/// Victim selected by the OOM killer; header identifies the executing task.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct OomKillEvent {
+    pub header: EventHeader,
+    pub victim_pid: u32,
+    pub victim_comm: String,
+}
+
+impl Display for OomKillEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} OOM_KILL victim_pid={} victim_comm={}",
+            self.header, self.victim_pid, self.victim_comm,
+        )
+    }
+}
+
+/// User-mode page fault on x86; not necessarily a failed access.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct PageFaultEvent {
+    pub header: EventHeader,
+    pub address: u64,
+    pub instruction_pointer: u64,
+    pub error_code: u64,
+}
+
+impl Display for PageFaultEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} PAGE_FAULT address={} instruction_pointer={} error_code={}",
+            self.header, self.address, self.instruction_pointer, self.error_code,
+        )
+    }
+}
+
+/// Direct reclaim completion; excludes background reclaim.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct MemoryReclaimEvent {
+    pub header: EventHeader,
+    pub duration_ns: u64,
+    pub reclaimed_pages: u64,
+}
+
+impl Display for MemoryReclaimEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} RECLAIM duration_ns={} reclaimed_pages={}",
+            self.header, self.duration_ns, self.reclaimed_pages,
+        )
+    }
+}
+
+/// Swap I/O submission, not completion or a page count.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct MemorySwapEvent {
+    pub header: EventHeader,
+    pub write: bool,
+}
+
+impl Display for MemorySwapEvent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{} SWAP write={}",
+            self.header, self.write,
+        )
     }
 }

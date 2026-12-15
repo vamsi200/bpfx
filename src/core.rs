@@ -44,7 +44,12 @@ const MAX_PENDING_RENAMES: usize = 1024;
 /// Use [`Bpfx::with_config`] to create a runtime with custom settings.
 /// # Example
 /// ```no_run
-/// let mut bpfx = Bpfx::with_config(BpfxConfig::default().channel_capacity(10_000))?;
+/// use bpfx::{Bpfx, BpfxConfig};
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let bpfx = Bpfx::with_config(BpfxConfig::default().channel_capacity(10_000))?;
+/// # Ok(())
+/// # }
 /// ```
 #[non_exhaustive]
 pub struct BpfxConfig {
@@ -63,10 +68,12 @@ impl Default for BpfxConfig {
 }
 
 impl BpfxConfig {
+    /// Creates a configuration with room for 1,024 events per subscription.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Sets the number of events each subscription can buffer.
     pub fn channel_capacity(mut self, capacity: usize) -> Self {
         self.channel_capacity = capacity;
         self
@@ -91,17 +98,18 @@ impl BpfxConfig {
 ///     process::ProcessFilter,
 ///     Bpfx,
 /// };
+/// use futures::StreamExt;
 ///
 /// # #[tokio::main]
 /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let mut bpfx = Bpfx::new()?;
 ///
-/// let events = bpfx.subscribe(ProcessFilter::ALL)?;
+/// let mut events = bpfx.subscribe(ProcessFilter::ALL)?;
 ///
 /// let _runtime = bpfx.run();
 ///
-/// while let Some(events) = events.next().await {
-///     // do something
+/// while let Some(event) = events.next().await {
+///     println!("{event}");
 /// }
 /// # Ok(())
 /// # }
@@ -993,7 +1001,7 @@ fn convert_protocol(raw: RawProtocol) -> Protocol {
     }
 }
 
-pub fn convert_network_events(
+pub(crate) fn convert_network_events(
     producer: &mpsc::Sender<NetworkEvent>,
     events: &RingBufItem<'_>,
 ) -> crate::error::Result<()> {

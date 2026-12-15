@@ -112,6 +112,7 @@ impl ProtocolMask {
 
     pub const ALL: Self = Self(Self::TCP.0 | Self::UDP.0);
 
+    /// Returns whether this mask includes every bit set in `other`.
     pub fn contains(&self, other: &Self) -> bool {
         self.0 & other.0 == other.0
     }
@@ -176,6 +177,7 @@ impl NetworkMask {
             | Self::SOCKET_ERROR.0,
     );
 
+    /// Returns whether this mask includes every bit set in `other`.
     pub fn contains(&self, other: &Self) -> bool {
         self.0 & other.0 == other.0
     }
@@ -208,7 +210,8 @@ impl BitOrAssign for NetworkMask {
 /// Monitor TCP connect events from a specific process:
 ///
 /// ```rust
-/// # use bpfx::{network::{NetworkFilter, NetworkMask, ProtocolMask}, FilterKey};
+/// # use bpfx::{NetworkFilter, NetworkMask, ProtocolMask};
+/// use bpfx_common::raw::FilterKey;
 /// let filter = NetworkFilter {
 ///     protocol_mask: ProtocolMask::TCP,
 ///     event_mask: NetworkMask::CONNECT,
@@ -579,6 +582,10 @@ impl BitOr for NetworkFilter {
     }
 }
 
+/// Emitted when the kernel handles a TCP or UDP send request.
+/// Generated from the `tcp_sendmsg` and `udp_sendmsg` fexit hooks.
+/// This event is emitted when the send operation returns, with the requested
+/// length and the number of bytes sent or a negative error code.
 #[non_exhaustive]
 #[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(
@@ -604,6 +611,10 @@ impl Display for SendEvent {
     }
 }
 
+/// Emitted when the kernel handles a TCP or UDP receive request.
+/// Generated from the `tcp_recvmsg` and `udp_recvmsg` fexit hooks.
+/// This event is emitted when the receive operation returns, with the requested
+/// buffer length, receive flags, and return value.
 #[non_exhaustive]
 #[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(
@@ -630,6 +641,10 @@ impl Display for ReceiveEvent {
     }
 }
 
+/// Emitted when the kernel retransmits a TCP segment.
+/// Generated from the `tcp:tcp_retransmit_skb` tracepoint.
+/// This event is emitted at the time of retransmission, with the current TCP
+/// socket state.
 #[non_exhaustive]
 #[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(
@@ -653,6 +668,10 @@ impl Display for TcpRetransmitEvent {
     }
 }
 
+/// Emitted when the kernel changes the state of a TCP socket.
+/// Generated from the `sock:inet_sock_set_state` tracepoint.
+/// This event is emitted at the state transition, with both the previous and
+/// new TCP states.
 #[non_exhaustive]
 #[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(

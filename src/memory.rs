@@ -218,6 +218,7 @@ impl MemoryMask {
             | Self::SWAP.0,
     );
 
+    /// Returns whether this mask includes every bit set in `other`.
     pub fn contains(&self, other: Self) -> bool {
         self.0 & other.0 == other.0
     }
@@ -248,7 +249,8 @@ impl BitOrAssign for MemoryMask {
 /// Monitor only `mmap` events from a specific process:
 ///
 /// ```rust
-/// # use bpfx::{memory::{MemoryFilter, MemoryMask}, FilterKey};
+/// # use bpfx::{MemoryFilter, MemoryMask};
+/// use bpfx_common::raw::FilterKey;
 /// let filter = MemoryFilter {
 ///     mask: MemoryMask::MMAP,
 ///     filter: FilterKey::Pid(1234),

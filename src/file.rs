@@ -239,6 +239,10 @@ impl From<FileType> for u32 {
     }
 }
 
+/// Emitted when the kernel attempts to create a file.
+/// Generated from the `do_filp_open` fexit hook.
+/// This event is emitted after the open operation returns, with the flags and
+/// return value.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "archive",
@@ -296,6 +300,7 @@ impl Display for FileOpenEvent {
 impl_file_info!(FileOpenEvent);
 
 impl FileOpenEvent {
+    /// Returns the final file name in the recorded path, or an empty string if it has none.
     pub fn file_name(&self) -> &str {
         Path::new(&self.file_path)
             .file_name()
@@ -303,6 +308,7 @@ impl FileOpenEvent {
             .unwrap_or("")
     }
 
+    /// Returns the file path recorded for this operation.
     pub fn file_path(&self) -> &str {
         self.file_path.as_str()
     }
@@ -340,6 +346,7 @@ impl Display for FileCloseEvent {
 impl_file_info!(FileCloseEvent);
 
 impl FileCloseEvent {
+    /// Returns the final file name in the recorded path, or an empty string if it has none.
     pub fn file_name(&self) -> &str {
         Path::new(&self.file_path)
             .file_name()
@@ -347,6 +354,7 @@ impl FileCloseEvent {
             .unwrap_or("")
     }
 
+    /// Returns the file path recorded for this operation.
     pub fn file_path(&self) -> &str {
         self.file_path.as_str()
     }
@@ -378,6 +386,7 @@ pub struct FileReadEvent {
 impl_file_info!(FileReadEvent);
 
 impl FileReadEvent {
+    /// Returns the final file name in the recorded path, or an empty string if it has none.
     pub fn file_name(&self) -> &str {
         Path::new(&self.file_path)
             .file_name()
@@ -385,6 +394,7 @@ impl FileReadEvent {
             .unwrap_or("")
     }
 
+    /// Returns the file path recorded for this operation.
     pub fn file_path(&self) -> &str {
         self.file_path.as_str()
     }
@@ -426,6 +436,7 @@ pub struct FileWriteEvent {
 impl_file_info!(FileWriteEvent);
 
 impl FileWriteEvent {
+    /// Returns the final file name in the recorded path, or an empty string if it has none.
     pub fn file_name(&self) -> &str {
         Path::new(&self.file_path)
             .file_name()
@@ -433,6 +444,7 @@ impl FileWriteEvent {
             .unwrap_or("")
     }
 
+    /// Returns the file path recorded for this operation.
     pub fn file_path(&self) -> &str {
         self.file_path.as_str()
     }
@@ -950,6 +962,7 @@ impl FileMask {
             | Self::FILE_REMOVEXATTR.0,
     );
 
+    /// Returns whether this mask includes every bit set in `other`.
     pub fn contains(&self, other: &Self) -> bool {
         self.0 & other.0 == other.0
     }
@@ -1004,10 +1017,11 @@ impl BitOrAssign for FileMask {
 ///
 /// ```rust
 /// # use bpfx::{FileFilter, FileMask, FileTypeFilter};
+/// use bpfx_common::raw::FilterKey;
 /// let filter = FileFilter {
 ///     event_type: FileMask::OPEN | FileMask::RENAME,
 ///     file_mode: FileTypeFilter::FILE_REG,
-///     filter: FilterKey::default()
+///     filter: FilterKey::None,
 /// };
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -1270,6 +1284,10 @@ impl From<FileTypeFilter> for FileModeFilter {
     }
 }
 
+/// Emitted when the kernel attempts to create a directory.
+/// Generated from the `vfs_mkdir` fexit hook.
+/// This event is emitted immediately after the directory creation attempt
+/// completes.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "archive",
@@ -1294,6 +1312,10 @@ impl Display for MkdirEvent {
     }
 }
 
+/// Emitted when the kernel attempts to remove a directory.
+/// Generated from the `vfs_rmdir` and `security_path_rmdir` fexit hooks.
+/// This event is emitted when the security check rejects the request or the
+/// removal operation returns.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "archive",
@@ -1318,6 +1340,10 @@ impl Display for RmdirEvent {
     }
 }
 
+/// Emitted when the kernel handles a request to resize a file.
+/// Generated from the `do_truncate` and `vfs_truncate` fexit hooks.
+/// This event is emitted after the truncate operation returns, with the
+/// requested size in bytes.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "archive",
@@ -1343,6 +1369,12 @@ impl Display for FileTruncateEvent {
     }
 }
 
+/// Emitted when the kernel synchronizes a range of a file.
+/// Generated from the `vfs_fsync_range` fexit hook.
+/// This event is emitted after the sync operation returns, with the inclusive
+/// byte range `start..=end`.
+///
+/// `datasync` distinguishes `fdatasync` (true) from `fsync` (false).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "archive",
@@ -1373,6 +1405,10 @@ impl Display for FileSyncEvent {
     }
 }
 
+/// Emitted when the kernel attempts to change file ownership.
+/// Generated from the `chown_common` fexit hook.
+/// This event is emitted after the ownership change returns, with the requested
+/// user and group IDs.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "archive",
@@ -1407,6 +1443,10 @@ impl Display for FileChownEvent {
     }
 }
 
+/// Emitted when the kernel attempts to change file permissions.
+/// Generated from the `chmod_common` fexit hook.
+/// This event is emitted after the permission change returns, with the
+/// requested and observed modes.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "archive",
@@ -1439,6 +1479,10 @@ impl Display for FileChmodEvent {
     }
 }
 
+/// Emitted when the kernel attempts to create a hard link.
+/// Generated from the `vfs_link` fexit hook.
+/// This event is emitted after the link operation returns, with the source
+/// inode number.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "archive",
@@ -1463,6 +1507,10 @@ impl Display for FileLinkEvent {
     }
 }
 
+/// Emitted when the kernel attempts to create a symbolic link.
+/// Generated from the `vfs_symlink` fexit hook.
+/// This event is emitted after the link operation returns, with the target path
+/// when available.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "archive",

@@ -214,7 +214,7 @@ impl Stream for PollProcess {
 /// # Examples
 ///
 /// ```rust
-/// # use bpfx::network::ProcessMask;
+/// # use bpfx::process::ProcessMask;
 /// let mask = ProcessMask::START | ProcessMask::EXIT;
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -249,6 +249,7 @@ impl ProcessMask {
             | Self::CGROUP.0,
     );
 
+    /// Returns whether this mask includes every bit set in `other`.
     pub fn contains(&self, other: &Self) -> bool {
         self.0 & other.0 == other.0
     }
@@ -286,7 +287,8 @@ impl BitOrAssign for ProcessMask {
 /// Monitor process exits for a specific user:
 ///
 /// ```rust
-/// # use bpfx::{process::{ProcessFilter, ProcessMask}, FilterKey};
+/// # use bpfx::{ProcessFilter, ProcessMask};
+/// use bpfx_common::raw::FilterKey;
 /// let filter = ProcessFilter {
 ///     mask: ProcessMask::EXIT,
 ///     filter: FilterKey::Uid(1000),

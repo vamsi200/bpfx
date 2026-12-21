@@ -428,11 +428,7 @@ pub struct ProcessExecFailureEvent {
 
 impl Display for ProcessExecFailureEvent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "{} EXEC_FAILURE retval={}",
-            self.header, self.retval,
-        )
+        write!(f, "{} EXEC_FAILURE retval={}", self.header, self.retval,)
     }
 }
 

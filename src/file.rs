@@ -573,37 +573,86 @@ pub enum FileEvent {
 /// [`HashSet`]: std::collections::HashSet
 #[derive(Hash, Eq, PartialEq, PartialOrd, Ord)]
 pub enum FileEventKey {
-    Create { inode: u64, retval: isize },
+    Create {
+        inode: u64,
+        retval: isize,
+    },
 
-    Read { inode: u64, retval: isize },
+    Read {
+        inode: u64,
+        retval: isize,
+    },
 
-    Write { inode: u64, retval: isize },
+    Write {
+        inode: u64,
+        retval: isize,
+    },
 
-    Open { inode: u64, flags: u32 },
+    Open {
+        inode: u64,
+        flags: u32,
+    },
 
-    Close { inode: u64, retval: i32 },
+    Close {
+        inode: u64,
+        retval: i32,
+    },
 
-    Rename { retval: i32 },
+    Rename {
+        retval: i32,
+    },
 
-    Delete { retval: i32 },
+    Delete {
+        retval: i32,
+    },
 
-    Mkdir { inode: u64, retval: i32 },
+    Mkdir {
+        inode: u64,
+        retval: i32,
+    },
 
-    Rmdir { inode: u64, retval: i32 },
+    Rmdir {
+        inode: u64,
+        retval: i32,
+    },
 
-    FileTruncate { inode: u64, retval: i32 },
+    FileTruncate {
+        inode: u64,
+        retval: i32,
+    },
 
-    FileSync { inode: u64, retval: i32 },
+    FileSync {
+        inode: u64,
+        retval: i32,
+    },
 
-    FileChown { inode: u64, retval: i32 },
+    FileChown {
+        inode: u64,
+        retval: i32,
+    },
 
-    FileChmod { inode: u64, retval: i32 },
+    FileChmod {
+        inode: u64,
+        retval: i32,
+    },
 
-    FileLink { retval: i32 },
+    FileLink {
+        retval: i32,
+    },
 
-    FileSymLink { retval: i32 },
-    FileRemovexattr { inode: u64, name: String, retval: i32 },
-    FileSetxattr { inode: u64, name: String, retval: i32 },
+    FileSymLink {
+        retval: i32,
+    },
+    FileRemovexattr {
+        inode: u64,
+        name: String,
+        retval: i32,
+    },
+    FileSetxattr {
+        inode: u64,
+        name: String,
+        retval: i32,
+    },
 }
 
 impl FileEvent {
@@ -674,8 +723,16 @@ impl FileEvent {
             FileEvent::FileLink(e) => FileEventKey::FileLink { retval: e.retval },
 
             FileEvent::FileSymLink(e) => FileEventKey::FileSymLink { retval: e.retval },
-            FileEvent::FileRemovexattr(e) => FileEventKey::FileRemovexattr { inode: e.inode, name: e.name.clone(), retval: e.retval },
-            FileEvent::FileSetxattr(e) => FileEventKey::FileSetxattr { inode: e.inode, name: e.name.clone(), retval: e.retval },
+            FileEvent::FileRemovexattr(e) => FileEventKey::FileRemovexattr {
+                inode: e.inode,
+                name: e.name.clone(),
+                retval: e.retval,
+            },
+            FileEvent::FileSetxattr(e) => FileEventKey::FileSetxattr {
+                inode: e.inode,
+                name: e.name.clone(),
+                retval: e.retval,
+            },
         }
     }
 
@@ -768,10 +825,10 @@ impl FileEvent {
     /// accessor.
     pub fn file_path(&self) -> Option<&str> {
         match self {
-            Self::Open(e) => Some(&e.file_path()),
-            Self::Read(e) => Some(&e.file_path()),
-            Self::Close(e) => Some(&e.file_path()),
-            Self::Write(e) => Some(&e.file_path()),
+            Self::Open(e) => Some(e.file_path()),
+            Self::Read(e) => Some(e.file_path()),
+            Self::Close(e) => Some(e.file_path()),
+            Self::Write(e) => Some(e.file_path()),
             _ => None,
         }
     }
@@ -817,7 +874,7 @@ impl FileEvent {
     /// negative values indicate failure.
     pub fn retval(&self) -> isize {
         match self {
-            Self::Create(e) => e.retval as isize,
+            Self::Create(e) => e.retval,
             Self::Open(e) => e.retval as isize,
             Self::Read(e) => e.retval,
             Self::Close(e) => e.retval as isize,
@@ -1138,7 +1195,6 @@ impl FileFilter {
         file_mode: FileTypeFilter::ALL,
         filter: FilterKey::None,
     };
-
 
     /// Subscribes to file create events.
     ///
@@ -1540,7 +1596,10 @@ impl Display for FileSymlinkEvent {
 
 /// Completion of `vfs_setxattr`. The mount-aware path is unavailable.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(feature = "archive", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FileSetxattrEvent {
     pub header: EventHeader,
@@ -1551,13 +1610,20 @@ pub struct FileSetxattrEvent {
 
 impl Display for FileSetxattrEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} FILE_SETXATTR inode={} name={} retval={}", self.header, self.inode, self.name, self.retval)
+        write!(
+            f,
+            "{} FILE_SETXATTR inode={} name={} retval={}",
+            self.header, self.inode, self.name, self.retval
+        )
     }
 }
 
 /// Completion of `vfs_removexattr`. The mount-aware path is unavailable.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[cfg_attr(feature = "archive", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FileRemovexattrEvent {
     pub header: EventHeader,
@@ -1568,6 +1634,10 @@ pub struct FileRemovexattrEvent {
 
 impl Display for FileRemovexattrEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} FILE_REMOVEXATTR inode={} name={} retval={}", self.header, self.inode, self.name, self.retval)
+        write!(
+            f,
+            "{} FILE_REMOVEXATTR inode={} name={} retval={}",
+            self.header, self.inode, self.name, self.retval
+        )
     }
 }

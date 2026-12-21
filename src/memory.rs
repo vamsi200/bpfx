@@ -426,7 +426,13 @@ impl Display for MemoryRemapEvent {
         write!(
             f,
             "{} REMAP old_address={} old_length={} new_length={} flags={} new_address={} retval={}",
-            self.header, self.old_address, self.old_length, self.new_length, self.flags, self.new_address, self.retval,
+            self.header,
+            self.old_address,
+            self.old_length,
+            self.new_length,
+            self.flags,
+            self.new_address,
+            self.retval,
         )
     }
 }
@@ -538,10 +544,6 @@ pub struct MemorySwapEvent {
 
 impl Display for MemorySwapEvent {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "{} SWAP write={}",
-            self.header, self.write,
-        )
+        write!(f, "{} SWAP write={}", self.header, self.write,)
     }
 }

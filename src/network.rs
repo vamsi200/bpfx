@@ -698,7 +698,10 @@ impl Display for TcpStateChangeEvent {
 
 /// TCP reset observed for an existing socket. Sent resets without a socket are omitted.
 #[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
-#[cfg_attr(feature = "archive", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TcpResetEvent {
     pub header: EventHeader,
@@ -709,13 +712,20 @@ pub struct TcpResetEvent {
 
 impl Display for TcpResetEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {} TCP_RESET {} sent={}", self.header, self.protocol, self.endpoints, self.sent)
+        write!(
+            f,
+            "{} {} TCP_RESET {} sent={}",
+            self.header, self.protocol, self.endpoints, self.sent
+        )
     }
 }
 
 /// Completion of inet_shutdown.
 #[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
-#[cfg_attr(feature = "archive", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SocketShutdownEvent {
     pub header: EventHeader,
@@ -727,13 +737,20 @@ pub struct SocketShutdownEvent {
 
 impl Display for SocketShutdownEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {} SOCKET_SHUTDOWN {} how={} retval={}", self.header, self.protocol, self.endpoints, self.how, self.retval)
+        write!(
+            f,
+            "{} {} SOCKET_SHUTDOWN {} how={} retval={}",
+            self.header, self.protocol, self.endpoints, self.how, self.retval
+        )
     }
 }
 
 /// TCP socket error notification; error is the kernel socket error.
 #[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
-#[cfg_attr(feature = "archive", derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize))]
+#[cfg_attr(
+    feature = "archive",
+    derive(rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)
+)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SocketErrorEvent {
     pub header: EventHeader,
@@ -744,6 +761,10 @@ pub struct SocketErrorEvent {
 
 impl Display for SocketErrorEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {} SOCKET_ERROR {} error={}", self.header, self.protocol, self.endpoints, self.error)
+        write!(
+            f,
+            "{} {} SOCKET_ERROR {} error={}",
+            self.header, self.protocol, self.endpoints, self.error
+        )
     }
 }

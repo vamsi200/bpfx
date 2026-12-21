@@ -495,6 +495,7 @@ pub struct RawMemoryUnmapEvent {
 ///     ..Default::default()
 /// };
 /// ```
+#[allow(clippy::large_enum_variant)]
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[non_exhaustive]

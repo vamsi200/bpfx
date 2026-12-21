@@ -188,9 +188,26 @@ mod event_mask_checks {
     #[test]
     fn all_masks_include_new_events() {
         assert!(FileMask::ALL.contains(&(FileMask::FILE_SETXATTR | FileMask::FILE_REMOVEXATTR)));
-        assert!(NetworkMask::ALL.contains(&(NetworkMask::TCP_RESET | NetworkMask::SOCKET_SHUTDOWN | NetworkMask::SOCKET_ERROR)));
-        assert!(MemoryMask::ALL.contains(MemoryMask::PROTECT | MemoryMask::REMAP | MemoryMask::BRK | MemoryMask::OOM_KILL | MemoryMask::PAGE_FAULT | MemoryMask::RECLAIM | MemoryMask::SWAP));
-        assert!(ProcessMask::ALL.contains(&(ProcessMask::EXEC_FAILURE | ProcessMask::NAMESPACE | ProcessMask::SIGNAL | ProcessMask::CREDENTIAL | ProcessMask::COMM_CHANGE | ProcessMask::CGROUP)));
+        assert!(NetworkMask::ALL.contains(
+            &(NetworkMask::TCP_RESET | NetworkMask::SOCKET_SHUTDOWN | NetworkMask::SOCKET_ERROR)
+        ));
+        assert!(MemoryMask::ALL.contains(
+            MemoryMask::PROTECT
+                | MemoryMask::REMAP
+                | MemoryMask::BRK
+                | MemoryMask::OOM_KILL
+                | MemoryMask::PAGE_FAULT
+                | MemoryMask::RECLAIM
+                | MemoryMask::SWAP
+        ));
+        assert!(ProcessMask::ALL.contains(
+            &(ProcessMask::EXEC_FAILURE
+                | ProcessMask::NAMESPACE
+                | ProcessMask::SIGNAL
+                | ProcessMask::CREDENTIAL
+                | ProcessMask::COMM_CHANGE
+                | ProcessMask::CGROUP)
+        ));
     }
 
     #[test]

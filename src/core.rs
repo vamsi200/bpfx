@@ -1445,7 +1445,7 @@ pub(crate) fn attach_file_probe(
 pub(crate) fn attach_lsm_probe(bpf: &mut Ebpf, btf: &Btf) -> Result<()> {
     let program: &mut Lsm = bpf.program_mut("file_open").unwrap().try_into()?;
 
-    program.load("file_open", &btf)?;
+    program.load("file_open", btf)?;
 
     program.attach()?;
 
@@ -1455,7 +1455,7 @@ pub(crate) fn attach_lsm_probe(bpf: &mut Ebpf, btf: &Btf) -> Result<()> {
 fn attach_lsm(bpf: &mut Ebpf, btf: &Btf, name: &str) -> crate::error::Result<()> {
     let program: &mut Lsm = bpf
         .program_mut(name)
-        .expect(&format!("LSM program not found: {name}"))
+        .unwrap_or_else(|| panic!("LSM program not found: {name}"))
         .try_into()?;
 
     program.load(name, btf)?;

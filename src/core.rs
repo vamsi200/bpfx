@@ -309,7 +309,8 @@ impl Bpfx {
     async fn event_loop(mut self) -> Result<()> {
         log::info!("event loop started");
         let fd = self.ringbuf.as_raw_fd();
-        let async_fd = AsyncFd::new(fd)?;
+        let async_fd =
+            unsafe { AsyncFd::register(fd).map_err(|err| crate::error::Error::Io(err.into()))? };
 
         loop {
             let mut ready = async_fd.readable().await?;
